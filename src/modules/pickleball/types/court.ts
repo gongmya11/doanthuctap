@@ -1,0 +1,28 @@
+import { z } from 'zod';
+
+// Schema kiểm tra dữ liệu sân từ API trả về
+export const courtSchema = z.object({
+    id: z.number(),
+    name: z.string(),
+    type: z.string(), // 'Indoor' hoặc 'Outdoor'
+    price_per_hour: z.number(),
+    status: z.enum(['active', 'maintenance']),
+    address: z.string().nullable().optional(),
+    district: z.string().nullable().optional(),
+});
+
+export type Court = z.infer<typeof courtSchema>;
+
+// Schema cho đơn đặt lịch (Booking)
+export const bookingSchema = z.object({
+    id: z.number().optional(),
+    user_id: z.number().optional(), // Backend lấy từ JWT token, frontend không cần gửi
+    court_id: z.number(),
+    booking_date: z.string(), // Định dạng YYYY-MM-DD
+    start_time: z.string(),   // Định dạng HH:MM:SS
+    end_time: z.string(),     // Định dạng HH:MM:SS
+    total_price: z.number(),
+    status: z.enum(['pending', 'confirmed', 'cancelled']).optional(),
+});
+
+export type BookingInput = z.infer<typeof bookingSchema>;
