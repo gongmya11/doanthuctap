@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { registerApi } from '../api/auth-api';
+import { useGoogleAuth } from '../hooks/useGoogleAuth';
+import { GoogleButton } from '../components/GoogleButton';
 import { 
   ArrowLeft, 
   Eye, 
@@ -26,6 +28,7 @@ export const RegisterPage: React.FC = () => {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { handleGoogleLogin, isGoogleLoading } = useGoogleAuth(setErrorMessage);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,12 +273,21 @@ export const RegisterPage: React.FC = () => {
             </form>
           </div>
 
-          <p className="text-center font-mono text-xs text-neutral-500">
-            Bạn đã có tài khoản hội viên?{' '}
-            <Link to="/login" className="font-bold text-neutral-900 hover:underline underline-offset-2">
-              Đăng nhập ngay
-            </Link>
-          </p>
+          <div className="space-y-3">
+            <p className="text-center font-mono text-xs text-neutral-500">
+              Bạn đã có tài khoản hội viên?{' '}
+              <Link to="/login" className="font-bold text-neutral-900 hover:underline underline-offset-2">
+                Đăng nhập ngay
+              </Link>
+            </p>
+
+            <GoogleButton
+              onClick={handleGoogleLogin}
+              isLoading={isGoogleLoading}
+              disabled={isLoading}
+              label="ĐĂNG KÝ NHANH VỚI GOOGLE"
+            />
+          </div>
 
         </div>
 

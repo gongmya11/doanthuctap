@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { pool, initDatabase } from './db.js';
 
 dotenv.config();
@@ -157,6 +158,77 @@ app.post('/api/auth/register', async (req, res) => {
   } catch (error) {
     console.error('Lỗi register:', error);
     res.status(500).json({ message: 'Không thể tạo tài khoản. Vui lòng thử lại sau.' });
+  }
+});
+
+// Đăng nhập / Đăng ký bằng Google OAuth
+app.post('/api/auth/google', async (req, res) => {
+  try {
+    const { access_token } = req.body;
+    if (!access_token) {
+      return res.status(400).json({ message: 'Thiếu access_token từ Google' });
+    }
+
+    const googleRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${access_token}` },
+    });
+
+    if (!googleRes.ok) {
+      return res.status(401).json({ message: 'Token Google không hợp lệ hoặc đã hết hạn' });
+    }
+
+    const googleUser = await googleRes.json();
+    const email = (googleUser.email || '').trim().toLowerCase();
+    const googleId = googleUser.sub;
+    const fullName = (googleUser.name || email.split('@')[0] || 'Hội viên Google').trim();
+
+    if (!email || !googleId) {
+      return res.status(400).json({ message: 'Không lấy được thông tin email từ tài khoản Google' });
+    }
+
+    const [existingUsers] = await pool.query(
+      'SELECT id, full_name, email, phone, role, google_id, created_at FROM users WHERE email = ? OR google_id = ? LIMIT 1',
+      [email, googleId]
+    );
+
+    let user;
+    if (existingUsers.length > 0) {
+      user = existingUsers[0];
+      if (!user.google_id) {
+        await pool.query('UPDATE users SET google_id = ? WHERE id = ?', [googleId, user.id]);
+      }
+    } else {
+      const randomSecret = `${googleId}_${Date.now()}_${Math.random()}`;
+      const passwordHash = await bcrypt.hash(randomSecret, 10);
+
+      const [result] = await pool.query(
+        'INSERT INTO users (full_name, email, password_hash, role, google_id) VALUES (?, ?, ?, ?, ?)',
+        [fullName, email, passwordHash, 'customer', googleId]
+      );
+
+      const [newUsers] = await pool.query(
+        'SELECT id, full_name, email, phone, role, created_at FROM users WHERE id = ?',
+        [result.insertId]
+      );
+      user = newUsers[0];
+    }
+
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    delete user.google_id;
+
+    res.json({
+      message: 'Đăng nhập Google thành công',
+      user,
+      token,
+    });
+  } catch (error) {
+    console.error('Lỗi Google OAuth:', error);
+    res.status(500).json({ message: 'Không thể xác thực tài khoản Google. Vui lòng thử lại sau.' });
   }
 });
 
@@ -397,6 +469,70 @@ app.get('/api/products/:id', async (req, res) => {
 // 6. ORDERS & CHECKOUT APIS (Đặt hàng & Thanh toán)
 // ==========================================
 
+// Helper VNPay Sandbox v2.1.0
+function sortAndEncodeVnpParams(obj) {
+  const sorted = {};
+  const keys = Object.keys(obj)
+    .filter((k) => obj[k] !== undefined && obj[k] !== null && obj[k] !== '')
+    .sort();
+  for (const key of keys) {
+    sorted[encodeURIComponent(key)] = encodeURIComponent(String(obj[key])).replace(/%20/g, '+');
+  }
+  return sorted;
+}
+
+function buildVnpayQueryString(sortedEncodedObj) {
+  return Object.keys(sortedEncodedObj)
+    .map((key) => `${key}=${sortedEncodedObj[key]}`)
+    .join('&');
+}
+
+function formatVietnamDate(date = new Date()) {
+  const vnTime = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    vnTime.getUTCFullYear().toString() +
+    pad(vnTime.getUTCMonth() + 1) +
+    pad(vnTime.getUTCDate()) +
+    pad(vnTime.getUTCHours()) +
+    pad(vnTime.getUTCMinutes()) +
+    pad(vnTime.getUTCSeconds())
+  );
+}
+
+function createVnpayPaymentUrl({ orderCode, totalAmount, ipAddr, orderInfo }) {
+  const tmnCode = process.env.VNP_TMN_CODE;
+  const secretKey = process.env.VNP_HASH_SECRET;
+  const vnpUrl = process.env.VNP_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+  const returnUrl = process.env.VNP_RETURN_URL || 'http://localhost:5000/api/vnpay/return';
+
+  if (!tmnCode || !secretKey) {
+    throw new Error('Thiếu cấu hình VNP_TMN_CODE hoặc VNP_HASH_SECRET trong .env');
+  }
+
+  const vnpParams = {
+    vnp_Version: '2.1.0',
+    vnp_Command: 'pay',
+    vnp_TmnCode: tmnCode,
+    vnp_Locale: 'vn',
+    vnp_CurrCode: 'VND',
+    vnp_TxnRef: orderCode,
+    vnp_OrderInfo: orderInfo || `Thanh toan don hang ${orderCode}`,
+    vnp_OrderType: 'other',
+    vnp_Amount: Math.round(Number(totalAmount) * 100),
+    vnp_ReturnUrl: returnUrl,
+    vnp_IpAddr: ipAddr || '127.0.0.1',
+    vnp_CreateDate: formatVietnamDate(new Date()),
+  };
+
+  const sortedParams = sortAndEncodeVnpParams(vnpParams);
+  const signData = buildVnpayQueryString(sortedParams);
+  const hmac = crypto.createHmac('sha512', secretKey);
+  const signed = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
+
+  return `${vnpUrl}?${signData}&vnp_SecureHash=${signed}`;
+}
+
 // Tạo đơn hàng mới
 app.post('/api/orders', async (req, res) => {
   const connection = await pool.getConnection();
@@ -410,6 +546,7 @@ app.post('/api/orders', async (req, res) => {
       payment_method = 'vietqr',
       items = [],
       shipping_fee = 0,
+      discount_amount = 0,
     } = req.body;
 
     if (!customer_name || !customer_phone || !shipping_address) {
@@ -454,7 +591,8 @@ app.post('/api/orders', async (req, res) => {
     }
 
     const shipFee = Number(shipping_fee) || 0;
-    const totalAmount = subtotal + shipFee;
+    const discountAmt = Math.max(0, Number(discount_amount) || 0);
+    const totalAmount = Math.max(0, subtotal - discountAmt + shipFee);
     const orderCode = `STEEL-${Math.floor(100000 + Math.random() * 900000)}`;
 
     // Bắt đầu transaction
@@ -493,12 +631,25 @@ app.post('/api/orders', async (req, res) => {
     // Sinh link VietQR chuẩn nếu chọn thanh toán chuyển khoản
     // Sử dụng thông tin tài khoản ngân hàng mẫu của đồ án
     const bankAccount = {
-      bank: 'MB', // MBBank
+      bank: 'TPBank', // TPBank
       accountNo: '090123456789',
       accountName: 'HOUSE OF STEEL PICKLEBALL',
     };
 
     const vietQrUrl = `https://img.vietqr.io/image/${bankAccount.bank}-${bankAccount.accountNo}-compact2.png?amount=${totalAmount}&addInfo=${orderCode}&accountName=${encodeURIComponent(bankAccount.accountName)}`;
+
+    let vnpayUrl = null;
+    if (payment_method === 'vnpay') {
+      const rawIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
+      const clientIp = Array.isArray(rawIp) ? rawIp[0] : String(rawIp).split(',')[0].trim();
+      const normalizedIp = clientIp === '::1' ? '127.0.0.1' : clientIp.replace('::ffff:', '');
+      vnpayUrl = createVnpayPaymentUrl({
+        orderCode,
+        totalAmount,
+        ipAddr: normalizedIp,
+        orderInfo: `Thanh toan don hang ${orderCode}`,
+      });
+    }
 
     res.status(201).json({
       message: 'Đặt hàng thành công!',
@@ -509,6 +660,7 @@ app.post('/api/orders', async (req, res) => {
       total_amount: totalAmount,
       payment_method,
       vietqr_url: payment_method === 'vietqr' ? vietQrUrl : null,
+      vnpay_url: vnpayUrl,
       bank_account: payment_method === 'vietqr' ? bankAccount : null,
     });
   } catch (error) {
@@ -517,6 +669,41 @@ app.post('/api/orders', async (req, res) => {
     res.status(500).json({ message: 'Không thể tạo đơn hàng. Vui lòng thử lại sau.' });
   } finally {
     connection.release();
+  }
+});
+
+// Callback Return URL từ VNPay Sandbox
+app.get('/api/vnpay/return', async (req, res) => {
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+  try {
+    const secretKey = process.env.VNP_HASH_SECRET;
+    const vnpParams = { ...req.query };
+    const secureHash = String(vnpParams.vnp_SecureHash || '');
+
+    delete vnpParams.vnp_SecureHash;
+    delete vnpParams.vnp_SecureHashType;
+
+    const sortedParams = sortAndEncodeVnpParams(vnpParams);
+    const signData = buildVnpayQueryString(sortedParams);
+    const signed = crypto.createHmac('sha512', secretKey).update(Buffer.from(signData, 'utf-8')).digest('hex');
+
+    const orderCode = String(vnpParams.vnp_TxnRef || '');
+    const responseCode = String(vnpParams.vnp_ResponseCode || '99');
+    const isSignatureValid = secureHash.toLowerCase() === signed.toLowerCase();
+
+    if (isSignatureValid && responseCode === '00' && orderCode) {
+      await pool.query("UPDATE orders SET status = 'paid' WHERE order_code = ?", [orderCode]);
+      return res.redirect(
+        `${frontendUrl}/checkout?vnpay_order=${encodeURIComponent(orderCode)}&vnpay_status=success&vnpay_code=00`
+      );
+    }
+
+    return res.redirect(
+      `${frontendUrl}/checkout?vnpay_order=${encodeURIComponent(orderCode)}&vnpay_status=failed&vnpay_code=${encodeURIComponent(responseCode)}`
+    );
+  } catch (error) {
+    console.error('Lỗi VNPay return:', error);
+    return res.redirect(`${frontendUrl}/checkout?vnpay_status=failed&vnpay_code=99`);
   }
 });
 

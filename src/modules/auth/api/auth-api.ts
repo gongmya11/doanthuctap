@@ -20,3 +20,10 @@ export async function registerApi(data: RegisterInput): Promise<AuthResponse> {
   });
   return response as unknown as AuthResponse;
 }
+
+export async function googleLoginApi(accessToken: string): Promise<AuthResponse> {
+  const response = await apiClient.post('/auth/google', {
+    access_token: accessToken,
+  });
+  return response as unknown as AuthResponse;
+}

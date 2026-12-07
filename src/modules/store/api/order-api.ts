@@ -6,7 +6,7 @@ export interface CreateOrderPayload {
   customer_email?: string;
   shipping_address: string;
   note?: string;
-  payment_method: 'vietqr' | 'cod';
+  payment_method: 'vietqr' | 'cod' | 'vnpay';
   items: {
     product_id: number;
     product_name: string;
@@ -15,6 +15,7 @@ export interface CreateOrderPayload {
     image_url?: string | null;
   }[];
   shipping_fee?: number;
+  discount_amount?: number;
 }
 
 export interface OrderResponse {
@@ -24,8 +25,10 @@ export interface OrderResponse {
   subtotal: number;
   shipping_fee: number;
   total_amount: number;
-  payment_method: 'vietqr' | 'cod';
+  payment_method: 'vietqr' | 'cod' | 'vnpay';
+  status?: string;
   vietqr_url?: string | null;
+  vnpay_url?: string | null;
   bank_account?: {
     bank: string;
     accountNo: string;

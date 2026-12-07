@@ -20,9 +20,14 @@ export async function initDatabase() {
     const conn = await pool.getConnection();
     console.log('✅ Kết nối MySQL thành công tới database:', process.env.DB_NAME || 'pickleball_db');
     
-    // Đảm bảo cột phone tồn tại trong users
+    // Đảm bảo cột phone và google_id tồn tại trong users
     try {
       await conn.query('ALTER TABLE users ADD COLUMN phone VARCHAR(20) NULL AFTER email');
+    } catch (err) {
+      // Ignored if column already exists
+    }
+    try {
+      await conn.query('ALTER TABLE users ADD COLUMN google_id VARCHAR(255) NULL AFTER role');
     } catch (err) {
       // Ignored if column already exists
     }
@@ -50,13 +55,30 @@ export async function initDatabase() {
       }
     }
 
-    // Đảm bảo cột address và district tồn tại trong courts
+    // Đảm bảo các cột mở rộng tồn tại trong courts
+    try {
+      await conn.query('ALTER TABLE courts MODIFY COLUMN name VARCHAR(255) NOT NULL');
+    } catch (err) { /* Ignored */ }
     try {
       await conn.query('ALTER TABLE courts ADD COLUMN address VARCHAR(255) NULL AFTER status');
     } catch (err) { /* Ignored if column already exists */ }
     try {
       await conn.query('ALTER TABLE courts ADD COLUMN district VARCHAR(100) NULL AFTER address');
     } catch (err) { /* Ignored if column already exists */ }
+    const extraCourtColumns = [
+      'area VARCHAR(150) NULL AFTER district',
+      'amenities VARCHAR(255) NULL AFTER area',
+      'description TEXT NULL AFTER amenities',
+      'scale_hours VARCHAR(150) NULL AFTER description',
+      'price_range VARCHAR(100) NULL AFTER scale_hours',
+      'note TEXT NULL AFTER price_range',
+      'image_url VARCHAR(500) NULL AFTER note',
+    ];
+    for (const colDef of extraCourtColumns) {
+      try {
+        await conn.query(`ALTER TABLE courts ADD COLUMN ${colDef}`);
+      } catch (err) { /* Ignored if column already exists */ }
+    }
 
     // Seed initial courts if empty
     const [courtRows] = await conn.query('SELECT COUNT(*) as count FROM courts');
@@ -116,7 +138,7 @@ export async function initDatabase() {
         customer_email VARCHAR(150) NULL,
         shipping_address TEXT NOT NULL,
         note TEXT NULL,
-        payment_method ENUM('vietqr', 'cod') DEFAULT 'vietqr',
+        payment_method ENUM('vietqr', 'cod', 'vnpay') DEFAULT 'vietqr',
         subtotal DECIMAL(12, 2) NOT NULL,
         shipping_fee DECIMAL(12, 2) DEFAULT 0,
         total_amount DECIMAL(12, 2) NOT NULL,
@@ -125,6 +147,10 @@ export async function initDatabase() {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    try {
+      await conn.query("ALTER TABLE orders MODIFY COLUMN payment_method ENUM('vietqr', 'cod', 'vnpay') DEFAULT 'vietqr'");
+    } catch (err) { /* Ignored */ }
 
     // Tạo bảng order_items (Chi tiết từng món trong đơn hàng)
     await conn.query(`

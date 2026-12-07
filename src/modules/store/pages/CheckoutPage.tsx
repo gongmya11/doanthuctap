@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useCartStore } from '../store/useCartStore';
 import { useAuthStore } from '@/modules/auth/store/useAuthStore';
-import { createOrderApi, type OrderResponse } from '../api/order-api';
+import { createOrderApi, getOrderByCodeApi, type OrderResponse } from '../api/order-api';
 import {
   X,
   Plus,
@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   Truck,
   Ticket,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const CheckoutPage: React.FC = () => {
@@ -40,7 +41,8 @@ export const CheckoutPage: React.FC = () => {
   const [email, setEmail] = useState(user?.email || '');
   const [address, setAddress] = useState('');
   const [note, setNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'cod'>('vietqr');
+  const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'vnpay' | 'cod'>('vietqr');
+  const [vnpayResultStatus, setVnpayResultStatus] = useState<'success' | 'failed' | null>(null);
 
   // Coupon state
   const [couponCode, setCouponCode] = useState('');
@@ -54,6 +56,41 @@ export const CheckoutPage: React.FC = () => {
   const [orderSuccess, setOrderSuccess] = useState<OrderResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [updatedToast, setUpdatedToast] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const vnpOrder = params.get('vnpay_order');
+    const vnpStatus = params.get('vnpay_status');
+
+    if (vnpOrder && (vnpStatus === 'success' || vnpStatus === 'failed')) {
+      setVnpayResultStatus(vnpStatus);
+      getOrderByCodeApi(vnpOrder)
+        .then((order) => {
+          setOrderSuccess({
+            message:
+              vnpStatus === 'success'
+                ? 'Thanh toán VNPay thành công!'
+                : 'Thanh toán VNPay chưa hoàn tất.',
+            order_id: order.id,
+            order_code: order.order_code,
+            subtotal: Number(order.subtotal),
+            shipping_fee: Number(order.shipping_fee),
+            total_amount: Number(order.total_amount),
+            payment_method: 'vnpay',
+            status: order.status,
+          });
+        })
+        .catch(() => {
+          setErrorMessage(`Không tìm thấy thông tin đơn hàng ${vnpOrder} sau khi quay lại từ VNPay.`);
+        })
+        .finally(() => {
+          window.history.replaceState({}, '', '/checkout');
+        });
+    } else if (vnpStatus === 'failed') {
+      setErrorMessage('Giao dịch VNPay đã bị hủy hoặc không thành công. Vui lòng thử lại.');
+      window.history.replaceState({}, '', '/checkout');
+    }
+  }, []);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
@@ -119,6 +156,7 @@ export const CheckoutPage: React.FC = () => {
         note: note ? note.trim() : undefined,
         payment_method: paymentMethod,
         shipping_fee: shippingFee,
+        discount_amount: couponDiscount,
         items: items.map((i) => ({
           product_id: i.product.id,
           product_name: i.product.name,
@@ -129,8 +167,12 @@ export const CheckoutPage: React.FC = () => {
       };
 
       const res = await createOrderApi(orderPayload);
-      setOrderSuccess(res);
       clearCart();
+      if (res.payment_method === 'vnpay' && res.vnpay_url) {
+        window.location.href = res.vnpay_url;
+        return;
+      }
+      setOrderSuccess(res);
     } catch (err: any) {
       console.error('Lỗi đặt hàng:', err);
       setErrorMessage(err.message || 'Không thể tạo đơn hàng. Vui lòng thử lại sau.');
@@ -181,7 +223,7 @@ export const CheckoutPage: React.FC = () => {
               </p>
             </div>
 
-            {orderSuccess.payment_method === 'vietqr' && orderSuccess.vietqr_url && (
+            {orderSuccess.payment_method === 'vietqr' && (
               <div className="p-6 border border-neutral-200 bg-neutral-50/70 font-mono text-xs space-y-6">
                 <div className="flex items-center gap-2 pb-3 border-b border-neutral-200 font-bold uppercase text-neutral-900">
                   <QrCode className="w-4 h-4" />
@@ -189,10 +231,10 @@ export const CheckoutPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col md:flex-row items-center gap-6">
-                  <div className="w-56 h-56 bg-white p-2 border border-neutral-300 shrink-0 flex items-center justify-center">
+                  <div className="w-60 h-72 bg-white p-3 border border-neutral-300 shrink-0 flex items-center justify-center shadow-xs">
                     <img
-                      src={orderSuccess.vietqr_url}
-                      alt="VietQR"
+                      src="/images/user-qr.png"
+                      alt="TPBank VietQR"
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -200,7 +242,7 @@ export const CheckoutPage: React.FC = () => {
                   <div className="flex-1 space-y-2.5 w-full">
                     <div className="flex justify-between py-1 border-b border-neutral-200">
                       <span className="text-neutral-400">NGÂN HÀNG:</span>
-                      <span className="font-bold text-neutral-900">MB (Quân Đội)</span>
+                      <span className="font-bold text-neutral-900">TPBank (Tiên Phong)</span>
                     </div>
                     <div className="flex justify-between items-center py-1 border-b border-neutral-200">
                       <span className="text-neutral-400">SỐ TÀI KHOẢN:</span>
@@ -238,6 +280,43 @@ export const CheckoutPage: React.FC = () => {
                         </button>
                       </div>
                     </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {orderSuccess.payment_method === 'vnpay' && (
+              <div
+                className={`p-6 border font-mono text-xs space-y-4 ${
+                  vnpayResultStatus === 'failed'
+                    ? 'border-rose-200 bg-rose-50/70'
+                    : 'border-emerald-200 bg-emerald-50/60'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-bold uppercase text-neutral-900">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                  <span>
+                    {vnpayResultStatus === 'failed'
+                      ? '[ VNPAY SANDBOX: THANH TOÁN CHƯA HOÀN TẤT ]'
+                      : '[ VNPAY SANDBOX: ĐÃ THANH TOÁN THÀNH CÔNG ]'}
+                  </span>
+                </div>
+                <div className="space-y-2 border-t border-neutral-200 pt-3">
+                  <div className="flex justify-between">
+                    <span className="text-neutral-500">CỔNG THANH TOÁN:</span>
+                    <span className="font-bold text-neutral-900">VNPAY Sandbox (v2.1.0)</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-500">SỐ TIỀN:</span>
+                    <span className="font-extrabold text-neutral-950 font-sans">
+                      {formatCurrency(orderSuccess.total_amount)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-500">TRẠNG THÁI ĐƠN:</span>
+                    <span className="font-bold uppercase text-emerald-700">
+                      {vnpayResultStatus === 'failed' ? 'CHỜ THANH TOÁN' : 'ĐÃ THANH TOÁN (PAID)'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -560,32 +639,47 @@ export const CheckoutPage: React.FC = () => {
                       <label className="block text-neutral-700 font-bold mb-2 uppercase">
                         Hình thức thanh toán:
                       </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <label
                           onClick={() => setPaymentMethod('vietqr')}
-                          className={`p-3 border cursor-pointer flex items-center justify-between ${
+                          className={`p-3 border cursor-pointer flex items-center justify-between transition-all ${
                             paymentMethod === 'vietqr'
                               ? 'border-neutral-900 bg-neutral-50 font-bold'
-                              : 'border-neutral-200'
+                              : 'border-neutral-200 hover:border-neutral-400'
                           }`}
                         >
                           <div className="flex items-center gap-2">
-                            <QrCode className="w-4 h-4" />
+                            <QrCode className="w-4 h-4 shrink-0" />
                             <span>Chuyển khoản VietQR</span>
                           </div>
-                          <span className="text-[10px] px-1 bg-emerald-600 text-white">Khuyên dùng</span>
+                          <span className="text-[10px] px-1.5 py-0.5 bg-emerald-600 text-white shrink-0">QR</span>
+                        </label>
+
+                        <label
+                          onClick={() => setPaymentMethod('vnpay')}
+                          className={`p-3 border cursor-pointer flex items-center justify-between transition-all ${
+                            paymentMethod === 'vnpay'
+                              ? 'border-neutral-900 bg-neutral-50 font-bold'
+                              : 'border-neutral-200 hover:border-neutral-400'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="w-4 h-4 shrink-0 text-blue-600" />
+                            <span>Cổng VNPay Sandbox</span>
+                          </div>
+                          <span className="text-[10px] px-1.5 py-0.5 bg-blue-600 text-white shrink-0">ATM/QR</span>
                         </label>
 
                         <label
                           onClick={() => setPaymentMethod('cod')}
-                          className={`p-3 border cursor-pointer flex items-center gap-2 ${
+                          className={`p-3 border cursor-pointer flex items-center gap-2 transition-all ${
                             paymentMethod === 'cod'
                               ? 'border-neutral-900 bg-neutral-50 font-bold'
-                              : 'border-neutral-200'
+                              : 'border-neutral-200 hover:border-neutral-400'
                           }`}
                         >
-                          <CreditCard className="w-4 h-4" />
-                          <span>Tiền mặt khi nhận (COD)</span>
+                          <CreditCard className="w-4 h-4 shrink-0" />
+                          <span>Tiền mặt (COD)</span>
                         </label>
                       </div>
                     </div>

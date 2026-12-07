@@ -17,6 +17,7 @@ import {
   ShoppingBag,
   Search,
   Filter,
+  ChevronDown,
 } from 'lucide-react';
 
 export const SteelPickleballHome: React.FC = () => {
@@ -27,6 +28,7 @@ export const SteelPickleballHome: React.FC = () => {
   const [selectedCourt, setSelectedCourt] = useState<Court | null>(null);
   const [courtFilter, setCourtFilter] = useState<'all' | 'indoor' | 'outdoor'>('all');
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   // Store state & categorization
   const [productCategory, setProductCategory] = useState<string>('all');
@@ -88,7 +90,7 @@ export const SteelPickleballHome: React.FC = () => {
       {/* 1. TOP EDITORIAL NAVBAR (Cảm hứng STEEL Saigon - Đảm bảo KHÔNG BỊ XUỐNG DÒNG) */}
       <nav className="sticky top-0 z-40 bg-[#fbfbfb]/95 backdrop-blur-md border-b border-neutral-200">
         <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="h-20 flex items-center justify-between gap-3 lg:gap-6 overflow-x-auto scrollbar-none">
+          <div className="h-20 flex items-center justify-between gap-3 lg:gap-6">
 
             {/* Brand Logo & Editorial Kicker (Giữ cố định trên 1 dòng) */}
             <Link to="/" className="flex flex-col group shrink-0 whitespace-nowrap">
@@ -148,38 +150,87 @@ export const SteelPickleballHome: React.FC = () => {
               </button>
 
               {isAuthenticated && user ? (
-                <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-                  <div className="flex items-center gap-2 bg-neutral-100 px-3.5 py-1.5 rounded-full border border-neutral-200 shrink-0">
-                    <span className="font-mono text-xs font-bold text-neutral-800 whitespace-nowrap">
-                      {user.full_name}
-                    </span>
-                    <span className="font-mono text-[9px] uppercase px-1.5 py-0.2 bg-neutral-900 text-neutral-100 rounded shrink-0">
-                      {user.role}
-                    </span>
+                <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
+                  {/* User Pill with Hover & Click Logout Dropdown */}
+                  <div
+                    className="relative group/user shrink-0"
+                    onMouseEnter={() => setIsUserMenuOpen(true)}
+                    onMouseLeave={() => setIsUserMenuOpen(false)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setIsUserMenuOpen((prev) => !prev)}
+                      className="flex items-center gap-2 bg-neutral-100 hover:bg-neutral-200/70 px-3.5 py-1.5 rounded-full border border-neutral-200 hover:border-neutral-400 transition-all cursor-pointer shrink-0"
+                    >
+                      <span className="font-mono text-xs font-bold text-neutral-800 whitespace-nowrap">
+                        {user.full_name}
+                      </span>
+                      <span className="font-mono text-[9px] uppercase px-1.5 py-0.2 bg-neutral-900 text-neutral-100 rounded shrink-0">
+                        {user.role}
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-neutral-500 transition-transform duration-200 ${
+                          isUserMenuOpen ? 'rotate-180 text-black' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {/* Dropdown Menu */}
+                    <div
+                      className={`absolute right-0 top-full pt-2 w-60 z-50 transition-all duration-200 ease-out origin-top-right ${
+                        isUserMenuOpen
+                          ? 'opacity-100 translate-y-0 pointer-events-auto'
+                          : 'opacity-0 -translate-y-1.5 pointer-events-none'
+                      }`}
+                    >
+                      <div className="bg-white border border-neutral-200 shadow-lg overflow-hidden">
+                        <div className="px-4 py-3 border-b border-neutral-100 bg-neutral-50/70">
+                          <p className="font-mono text-xs font-bold text-neutral-900 truncate">
+                            {user.full_name}
+                          </p>
+                          <p className="font-mono text-[10px] text-neutral-500 truncate mt-0.5">
+                            {user.email}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsUserMenuOpen(false);
+                            logout();
+                          }}
+                          className="w-full px-4 py-2.5 text-left font-mono text-xs uppercase tracking-wider text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-2 cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5 shrink-0" />
+                          <span>[ ĐĂNG XUẤT ]</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
-                  <button
-                    onClick={() => logout()}
-                    className="p-2 text-neutral-500 hover:text-black transition-colors cursor-pointer shrink-0"
-                    title="Đăng xuất"
+                  <a
+                    href="#courts"
+                    onClick={(e) => scrollToSection(e, 'courts')}
+                    className="px-6 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-3.5 whitespace-nowrap shrink-0 shadow-sm group"
                   >
-                    <LogOut className="w-4 h-4" />
-                  </button>
+                    <span>ĐẶT SÂN</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </a>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
                   <button
                     onClick={() => navigate('/login')}
-                    className="px-3 sm:px-4 py-2 font-mono text-[11px] sm:text-xs uppercase tracking-wider text-neutral-800 hover:text-black transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-4 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 hover:text-black transition-all cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    HỘI VIÊN ĐĂNG NHẬP
+                    ĐĂNG NHẬP
                   </button>
                   <a
                     href="#courts"
-                    className="px-4 sm:px-5 py-2.5 bg-[#111111] hover:bg-neutral-800 text-white font-mono text-[11px] sm:text-xs uppercase tracking-wider transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
+                    onClick={(e) => scrollToSection(e, 'courts')}
+                    className="px-6 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-3.5 whitespace-nowrap shrink-0 shadow-sm group"
                   >
                     <span>ĐẶT SÂN</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </a>
                 </div>
               )}
@@ -208,10 +259,10 @@ export const SteelPickleballHome: React.FC = () => {
               <a
                 href="#courts"
                 onClick={(e) => scrollToSection(e, 'courts')}
-                className="px-5 py-3 bg-[#111111] hover:bg-neutral-800 text-white font-mono text-xs uppercase tracking-widest transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-xs"
+                className="px-6 py-3 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all inline-flex items-center gap-3.5 cursor-pointer whitespace-nowrap shadow-xs group"
               >
                 <span>[ ĐẶT SÂN ]</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </a>
               <a
                 href="#store"
@@ -221,63 +272,6 @@ export const SteelPickleballHome: React.FC = () => {
                 [ CỬA HÀNG ]
               </a>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. ARCHITECTURAL METRICS GRID */}
-      <section id="specs" className="border-b border-neutral-200 bg-white">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-neutral-200 font-mono">
-
-            <div className="p-8 space-y-2">
-              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
-                [01] HỆ THỐNG SÂN
-              </span>
-              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
-                NHIỀU QUẬN
-              </span>
-              <p className="text-xs text-neutral-500 leading-normal">
-                Sân Indoor & Outdoor từ Quận 1, Q.3, Q.7, Thủ Đức, Bình Thạnh, Phú Nhuận...
-              </p>
-            </div>
-
-            <div className="p-8 space-y-2">
-              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
-                [02] TIÊU CHUẨN MẶT SÂN
-              </span>
-              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
-                USAPA
-              </span>
-              <p className="text-xs text-neutral-500 leading-normal">
-                Mặt sân Cushion Acrylic, đèn LED 500 Lux chuẩn thi đấu quốc tế.
-              </p>
-            </div>
-
-            <div className="p-8 space-y-2">
-              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
-                [03] HỆ THỐNG CHIẾU SÁNG
-              </span>
-              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
-                500 LUX
-              </span>
-              <p className="text-xs text-neutral-500 leading-normal">
-                Đèn LED chống chói chuẩn thi đấu truyền hình quốc tế.
-              </p>
-            </div>
-
-            <div className="p-8 space-y-2">
-              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
-                [04] BẢO ĐẢM LỊCH ĐẶT
-              </span>
-              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
-                AN TOÀN
-              </span>
-              <p className="text-xs text-neutral-500 leading-normal">
-                Hệ thống tự động kiểm tra và chống trùng lịch đặt sân theo thời gian thực.
-              </p>
-            </div>
-
           </div>
         </div>
       </section>
@@ -347,9 +341,13 @@ export const SteelPickleballHome: React.FC = () => {
 
         {/* Court Cards Grid */}
         {!courtsLoading && !courtsError && filteredCourts && (
-          <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12">
+          <div
+            key={courtFilter}
+            className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 animate-fadeIn"
+          >
             {filteredCourts.map((court, index) => {
               const isMaintenance = court.status === 'maintenance';
+              const courtCode = String(court.id).padStart(2, '0');
 
               return (
                 <div
@@ -357,31 +355,43 @@ export const SteelPickleballHome: React.FC = () => {
                   className="bg-white border border-neutral-200 overflow-hidden flex flex-col group transition-all duration-300 hover:border-neutral-900"
                 >
 
-                  {/* Image Placeholder Frame (Chỉ hiển thị placeholder + Alt text chuẩn bị chèn CSDL) */}
-                  <div className="relative h-64 sm:h-72 w-full bg-neutral-100 flex flex-col items-center justify-center p-6 text-center border-b border-neutral-200 select-none">
-
-                    <div className="w-12 h-12 rounded-full border border-neutral-300 bg-white flex items-center justify-center text-neutral-400 mb-3 group-hover:scale-105 transition-transform">
-                      <ImageIcon className="w-5 h-5 text-neutral-500" />
-                    </div>
-
-                    <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
-                      [ HÌNH ẢNH SÂN {index + 1} ]
-                    </span>
-                    <p className="font-mono text-xs text-neutral-600 max-w-sm mt-1">
-                      {court.name} — {court.type}
-                    </p>
+                  {/* Image Frame (Ảnh thật từ CSDL hoặc Placeholder) */}
+                  <div className="relative h-64 sm:h-72 w-full bg-neutral-100 flex flex-col items-center justify-center text-center border-b border-neutral-200 select-none overflow-hidden">
+                    {court.image_url ? (
+                      <img
+                        src={court.image_url}
+                        alt={court.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-6">
+                        <div className="w-12 h-12 rounded-full border border-neutral-300 bg-white flex items-center justify-center text-neutral-400 mb-3 group-hover:scale-105 transition-transform">
+                          <ImageIcon className="w-5 h-5 text-neutral-500" />
+                        </div>
+                        <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+                          [ HÌNH ẢNH SÂN {index + 1} ]
+                        </span>
+                        <p className="font-mono text-xs text-neutral-600 max-w-sm mt-1">
+                          {court.name} — {court.type}
+                        </p>
+                      </div>
+                    )}
 
                     {/* Top Monospace Tag */}
-                    <div className="absolute top-4 left-4">
-                      <span className="font-mono text-[10px] tracking-widest uppercase px-2.5 py-1 bg-white border border-neutral-200 text-neutral-800 whitespace-nowrap">
-                        [ SÂN 0{court.id} · {court.type.toUpperCase()} ]
+                    <div className="absolute top-4 left-4 z-10">
+                      <span className="font-mono text-[10px] tracking-widest uppercase px-2.5 py-1 bg-white/95 backdrop-blur-xs border border-neutral-200 text-neutral-800 whitespace-nowrap shadow-2xs">
+                        [ SÂN {courtCode} · {court.type.toUpperCase()} ]
                       </span>
                     </div>
 
                     {/* Status Pill */}
-                    <div className="absolute top-4 right-4">
+                    <div className="absolute top-4 right-4 z-10">
                       <span
-                        className={`font-mono text-[10px] tracking-widest uppercase px-2.5 py-1 border whitespace-nowrap ${isMaintenance
+                        className={`font-mono text-[10px] tracking-widest uppercase px-2.5 py-1 border whitespace-nowrap shadow-2xs ${isMaintenance
                           ? 'bg-rose-50 text-rose-700 border-rose-200'
                           : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           }`}
@@ -395,11 +405,11 @@ export const SteelPickleballHome: React.FC = () => {
                   {/* Body Info */}
                   <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between space-y-6">
                     <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs text-neutral-400 uppercase tracking-widest whitespace-nowrap">
-                          THÔNG SỐ SÂN
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-neutral-400 uppercase tracking-widest truncate">
+                          {court.area || 'THÔNG SỐ SÂN'}
                         </span>
-                        <span className="font-mono text-xs text-neutral-500 flex items-center gap-1 whitespace-nowrap">
+                        <span className="font-mono text-xs text-neutral-600 flex items-center gap-1 whitespace-nowrap shrink-0">
                           <MapPin className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                           {court.district || 'TP. HCM'}
                         </span>
@@ -409,38 +419,51 @@ export const SteelPickleballHome: React.FC = () => {
                         {court.name}
                       </h3>
                       {court.address && (
-                        <p className="font-mono text-[11px] text-neutral-400 mt-1 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 shrink-0" />
-                          {court.address}
+                        <p className="font-mono text-[11px] text-neutral-500 mt-1 flex items-start gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-neutral-400" />
+                          <span>{court.address}</span>
+                        </p>
+                      )}
+
+                      {court.description && (
+                        <p className="mt-3 text-xs sm:text-sm text-neutral-600 leading-relaxed line-clamp-3">
+                          {court.description}
                         </p>
                       )}
 
                       <div className="mt-4 pt-4 border-t border-neutral-100 font-mono text-xs space-y-2 text-neutral-600">
-                        <div className="flex justify-between items-center">
-                          <span className="text-neutral-400 whitespace-nowrap">LOẠI MẶT SÀN:</span>
-                          <span className="text-neutral-900 font-semibold text-right">Cushion Acrylic 8 Lớp</span>
+                        <div className="flex justify-between items-start gap-4">
+                          <span className="text-neutral-400 whitespace-nowrap shrink-0">TIỆN ÍCH:</span>
+                          <span className="text-neutral-900 font-semibold text-right">
+                            {court.amenities || 'Tiêu chuẩn USAPA'}
+                          </span>
                         </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-neutral-400 whitespace-nowrap">ĐỘ CAO TRẦN:</span>
-                          <span className="text-neutral-900 font-semibold text-right">Chuẩn Thi Đấu (Trần cao 9m)</span>
+                        <div className="flex justify-between items-start gap-4">
+                          <span className="text-neutral-400 whitespace-nowrap shrink-0">QUY MÔ / GIỜ:</span>
+                          <span className="text-neutral-900 font-semibold text-right">
+                            {court.scale_hours || '06:00 — 22:00 Hàng Ngày'}
+                          </span>
                         </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-neutral-400 whitespace-nowrap">KHUNG GIỜ:</span>
-                          <span className="text-neutral-900 font-semibold text-right">06:00 — 22:00 Hàng Ngày</span>
-                        </div>
+                        {court.note && (
+                          <div className="flex justify-between items-start gap-4">
+                            <span className="text-neutral-400 whitespace-nowrap shrink-0">LƯU Ý:</span>
+                            <span className="text-neutral-700 text-right font-sans text-[11px]">
+                              {court.note}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Pricing & Booking Button (CHỐNG XUỐNG DÒNG) */}
                     <div className="pt-6 border-t border-neutral-200 flex items-center justify-between gap-4">
-                      <div className="shrink-0 whitespace-nowrap">
+                      <div className="min-w-0">
                         <span className="font-mono text-[10px] text-neutral-400 uppercase tracking-widest block whitespace-nowrap">
-                          GIÁ THUÊ NIÊM YẾT
+                          GIÁ THAM KHẢO
                         </span>
-                        <span className="font-mono text-lg font-bold text-neutral-950 whitespace-nowrap">
-                          {formatCurrency(court.price_per_hour)}
+                        <span className="font-mono text-base sm:text-lg font-bold text-neutral-950 block truncate">
+                          {court.price_range || `${formatCurrency(court.price_per_hour)} / GIỜ`}
                         </span>
-                        <span className="font-mono text-xs text-neutral-500 whitespace-nowrap"> / GIỜ</span>
                       </div>
 
                       <button
@@ -512,96 +535,96 @@ export const SteelPickleballHome: React.FC = () => {
                 setProductCategory('all');
                 setProductBrand('all');
               }}
-              className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between ${
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between ${
                 productCategory === 'all'
-                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-xs'
+                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
                   : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
               }`}
             >
-              <span className="text-[10px] uppercase tracking-widest text-neutral-400 block">
+              <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'all' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
                 [01] TỔNG HỢP
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 TẤT CẢ DỤNG CỤ
               </span>
-              <span className="text-[11px] text-neutral-400 mt-2 block">
-                44 Sản phẩm
+              <span className={`text-[11px] mt-2 block ${productCategory === 'all' ? 'text-neutral-300' : 'text-neutral-400'}`}>
+                48 Sản phẩm
               </span>
             </button>
 
             <button
               onClick={() => setProductCategory('paddles')}
-              className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between ${
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between ${
                 productCategory === 'paddles'
-                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-xs'
+                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
                   : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
               }`}
             >
-              <span className="text-[10px] uppercase tracking-widest text-neutral-400 block">
+              <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'paddles' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
                 [02] VỢT THI ĐẤU
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 VỢT PICKLEBALL
               </span>
-              <span className="text-[11px] text-neutral-400 mt-2 block">
-                23 Dòng cao cấp
+              <span className={`text-[11px] mt-2 block ${productCategory === 'paddles' ? 'text-neutral-300' : 'text-neutral-400'}`}>
+                16 Dòng cao cấp
               </span>
             </button>
 
             <button
               onClick={() => setProductCategory('shoes_bags')}
-              className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between ${
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between ${
                 productCategory === 'shoes_bags'
-                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-xs'
+                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
                   : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
               }`}
             >
-              <span className="text-[10px] uppercase tracking-widest text-neutral-400 block">
+              <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'shoes_bags' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
                 [03] GIÀY THI ĐẤU
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 GIÀY & BALO
               </span>
-              <span className="text-[11px] text-neutral-400 mt-2 block">
-                14 Mẫu chuyên sân
+              <span className={`text-[11px] mt-2 block ${productCategory === 'shoes_bags' ? 'text-neutral-300' : 'text-neutral-400'}`}>
+                20 Mẫu chuyên sân
               </span>
             </button>
 
             <button
               onClick={() => setProductCategory('balls')}
-              className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between ${
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between ${
                 productCategory === 'balls'
-                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-xs'
+                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
                   : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
               }`}
             >
-              <span className="text-[10px] uppercase tracking-widest text-neutral-400 block">
+              <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'balls' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
                 [04] BÓNG THI ĐẤU
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 BÓNG CHUẨN USAPA
               </span>
-              <span className="text-[11px] text-neutral-400 mt-2 block">
+              <span className={`text-[11px] mt-2 block ${productCategory === 'balls' ? 'text-neutral-300' : 'text-neutral-400'}`}>
                 Franklin & Dura
               </span>
             </button>
 
             <button
               onClick={() => setProductCategory('accessories')}
-              className={`p-4 border text-left transition-all cursor-pointer flex flex-col justify-between col-span-2 lg:col-span-1 ${
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between col-span-2 lg:col-span-1 ${
                 productCategory === 'accessories'
-                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-xs'
+                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
                   : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
               }`}
             >
-              <span className="text-[10px] uppercase tracking-widest text-neutral-400 block">
+              <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'accessories' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
                 [05] PHỤ KIỆN
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 BẢO VỆ & VỆ SINH
               </span>
-              <span className="text-[11px] text-neutral-400 mt-2 block">
-                Bó gối, xịt vợt, vòng
+              <span className={`text-[11px] mt-2 block ${productCategory === 'accessories' ? 'text-neutral-300' : 'text-neutral-400'}`}>
+                10 Phụ kiện thi đấu
               </span>
             </button>
           </div>
@@ -612,7 +635,7 @@ export const SteelPickleballHome: React.FC = () => {
               <Filter className="w-3 h-3" />
               HÃNG:
             </span>
-            {['all', 'JOOLA', 'ASICS', 'SYPIK', 'KAMITO', 'BALBON', 'LEOPARD', 'MCDAVID', 'FRANKLIN'].map((b) => (
+            {['all', 'JOOLA', 'ASICS', 'YONEX', 'WILSON', 'NIKE', 'ADIDAS', 'BABOLAT', 'SELKIRK', 'KAMITO', 'SYPIK', 'MCDAVID', 'FRANKLIN'].map((b) => (
               <button
                 key={b}
                 onClick={() => setProductBrand(b)}
@@ -679,7 +702,10 @@ export const SteelPickleballHome: React.FC = () => {
 
         {/* Products Grid */}
         {!productsLoading && !productsError && products && products.length > 0 && (
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div
+            key={`${productCategory}-${productBrand}-${productSearch}`}
+            className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 animate-fadeIn"
+          >
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -738,6 +764,63 @@ export const SteelPickleballHome: React.FC = () => {
 
           </div>
 
+        </div>
+      </section>
+
+      {/* 4. ARCHITECTURAL METRICS GRID (TIÊU CHUẨN - ĐẶT DƯỚI MỤC 3) */}
+      <section id="specs" className="py-14 sm:py-20 bg-[#fbfbfb] px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto bg-white border border-neutral-200">
+          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-neutral-200 font-mono">
+
+            <div className="p-8 space-y-2">
+              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+                [01] HỆ THỐNG SÂN
+              </span>
+              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
+                NHIỀU QUẬN
+              </span>
+              <p className="text-xs text-neutral-500 leading-normal">
+                Sân Indoor & Outdoor từ Quận 1, Q.3, Q.7, Thủ Đức, Bình Thạnh, Phú Nhuận...
+              </p>
+            </div>
+
+            <div className="p-8 space-y-2">
+              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+                [02] TIÊU CHUẨN MẶT SÂN
+              </span>
+              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
+                USAPA
+              </span>
+              <p className="text-xs text-neutral-500 leading-normal">
+                Mặt sân Cushion Acrylic, đèn LED 500 Lux chuẩn thi đấu quốc tế.
+              </p>
+            </div>
+
+            <div className="p-8 space-y-2">
+              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+                [03] HỆ THỐNG CHIẾU SÁNG
+              </span>
+              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
+                500 LUX
+              </span>
+              <p className="text-xs text-neutral-500 leading-normal">
+                Đèn LED chống chói chuẩn thi đấu truyền hình quốc tế.
+              </p>
+            </div>
+
+            <div className="p-8 space-y-2">
+              <span className="text-[11px] uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+                [04] BẢO ĐẢM LỊCH ĐẶT
+              </span>
+              <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 block font-sans whitespace-nowrap">
+                AN TOÀN
+              </span>
+              <p className="text-xs text-neutral-500 leading-normal">
+                Hệ thống tự động kiểm tra và chống trùng lịch đặt sân theo thời gian thực.
+              </p>
+            </div>
+
+          </div>
         </div>
       </section>
 

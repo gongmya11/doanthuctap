@@ -9,6 +9,13 @@ export const courtSchema = z.object({
     status: z.enum(['active', 'maintenance']),
     address: z.string().nullable().optional(),
     district: z.string().nullable().optional(),
+    area: z.string().nullable().optional(),
+    amenities: z.string().nullable().optional(),
+    description: z.string().nullable().optional(),
+    scale_hours: z.string().nullable().optional(),
+    price_range: z.string().nullable().optional(),
+    note: z.string().nullable().optional(),
+    image_url: z.string().nullable().optional(),
 });
 
 export type Court = z.infer<typeof courtSchema>;

@@ -8,13 +8,22 @@ export const CartDrawer: React.FC = () => {
   const {
     items,
     isOpen,
+    lastAddedProduct,
     closeCart,
     removeItem,
     updateQuantity,
     totalPrice,
   } = useCartStore();
 
-  if (!isOpen) return null;
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        closeCart();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, closeCart]);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
@@ -27,15 +36,25 @@ export const CartDrawer: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div
+      className={`fixed inset-0 z-50 overflow-hidden transition-all duration-300 ${
+        isOpen ? 'pointer-events-auto opacity-100 visible' : 'pointer-events-none opacity-0 invisible'
+      }`}
+    >
       {/* Backdrop */}
       <div
         onClick={closeCart}
-        className="absolute inset-0 bg-[#111111]/60 backdrop-blur-xs transition-opacity"
+        className={`absolute inset-0 bg-[#111111]/60 backdrop-blur-xs transition-opacity duration-300 ease-in-out ${
+          isOpen ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white border-l border-neutral-200 flex flex-col shadow-2xl">
+        <div
+          className={`w-screen max-w-md bg-white border-l border-neutral-200 flex flex-col shadow-2xl transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            isOpen ? 'translate-x-0' : 'translate-x-full'
+          }`}
+        >
           
           {/* Header */}
           <div className="px-6 py-5 bg-[#111111] text-white flex items-center justify-between border-b border-neutral-800">
@@ -52,6 +71,16 @@ export const CartDrawer: React.FC = () => {
               <X className="w-5 h-5" />
             </button>
           </div>
+
+          {/* Flash confirmation notice when item is freshly added */}
+          {lastAddedProduct && (
+            <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-2.5 flex items-center gap-2 text-xs text-emerald-950 font-sans animate-fadeIn">
+              <span className="text-emerald-700 font-bold shrink-0">✔</span>
+              <span className="truncate">
+                “<span className="font-bold">{lastAddedProduct.name}</span>” đã được thêm vào giỏ hàng.
+              </span>
+            </div>
+          )}
 
           {/* Body items list */}
           <div className="flex-1 overflow-y-auto p-6 divide-y divide-neutral-100">
