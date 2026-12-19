@@ -50,10 +50,25 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
     });
   };
 
+  const isSlotPast = (start: string) => {
+    const now = new Date();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+
+    if (selectedDate < todayLocal) return true;
+    if (selectedDate > todayLocal) return false;
+
+    const [slotH, slotM] = start.split(':').map(Number);
+    const slotMinutes = slotH * 60 + slotM;
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    return slotMinutes <= currentMinutes;
+  };
+
   return (
     <div className="space-y-3 font-mono text-xs">
       {/* 1. Chú thích màu sắc (Legend) */}
-      <div className="flex items-center justify-between text-[11px] text-neutral-500 bg-neutral-100/70 p-2.5 border border-neutral-200">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 bg-neutral-100/70 p-2.5 border border-neutral-200">
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-3 bg-white border border-neutral-300"></span>
           <span>CÒN TRỐNG</span>
@@ -64,7 +79,7 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
         </div>
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-3 bg-neutral-200 border border-neutral-300"></span>
-          <span>ĐÃ ĐẶT / KHÓA</span>
+          <span>ĐÃ ĐẶT / ĐÃ QUA</span>
         </div>
       </div>
 
@@ -81,26 +96,28 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-[300px] overflow-y-auto pr-1">
           {OPERATING_SLOTS.map((slot) => {
             const booked = isSlotBooked(slot.start, slot.end);
+            const past = isSlotPast(slot.start);
+            const disabled = booked || past;
             const isSelected = selectedSlots.includes(slot.start);
 
             return (
               <button
                 key={slot.start}
                 type="button"
-                disabled={booked}
+                disabled={disabled}
                 onClick={() => onToggleSlot(slot.start)}
-                className={`p-3 border text-left transition-all relative flex flex-col justify-between cursor-pointer select-none ${booked
+                className={`p-3 border text-left transition-all relative flex flex-col justify-between select-none ${disabled
                     ? 'bg-neutral-100 border-neutral-200 text-neutral-400 cursor-not-allowed opacity-70'
                     : isSelected
-                      ? 'bg-[#111111] border-[#111111] text-white shadow-xs'
-                      : 'bg-white border-neutral-200 hover:border-black text-neutral-900'
+                      ? 'bg-[#111111] border-[#111111] text-white shadow-xs cursor-pointer'
+                      : 'bg-white border-neutral-200 hover:border-black text-neutral-900 cursor-pointer'
                   }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="font-bold tracking-tight">
                     {slot.start} — {slot.end}
                   </span>
-                  {booked ? (
+                  {disabled ? (
                     <Lock className="w-3 h-3 text-neutral-400" />
                   ) : isSelected ? (
                     <Check className="w-3 h-3 text-white" />
@@ -111,24 +128,24 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
                 <div className="mt-2 flex items-center justify-between text-[10px]">
                   <span
-                    className={`font-semibold ${booked
+                    className={`font-semibold ${disabled
                         ? 'text-neutral-400'
                         : isSelected
                           ? 'text-neutral-200'
                           : 'text-neutral-600'
                       }`}
                   >
-                    {booked ? 'ĐÃ ĐẶT' : isSelected ? 'CHỌN' : 'TRỐNG'}
+                    {booked ? 'ĐÃ ĐẶT' : past ? 'ĐÃ QUA' : isSelected ? 'CHỌN' : 'TRỐNG'}
                   </span>
 
-                  {slot.isPeak && !booked && (
+                  {slot.isPeak && !disabled && (
                     <span
                       className={`px-1 rounded text-[9px] font-bold ${isSelected
-                          ? 'bg-neutral-800 text-neutral-200'
-                          : 'bg-neutral-100 text-neutral-700'
+                          ? 'bg-neutral-800 text-amber-300'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200'
                         }`}
                     >
-                      GIỜ VÀNG
+                      GIỜ VÀNG +20%
                     </span>
                   )}
                 </div>

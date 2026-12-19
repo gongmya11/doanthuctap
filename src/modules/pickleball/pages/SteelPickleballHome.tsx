@@ -35,9 +35,15 @@ export const SteelPickleballHome: React.FC = () => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   // Store state & categorization
+  const PRODUCTS_PAGE_SIZE = 9;
   const [productCategory, setProductCategory] = useState<string>('all');
   const [productBrand, setProductBrand] = useState<string>('all');
   const [productSearch, setProductSearch] = useState<string>('');
+  const [visibleProductsCount, setVisibleProductsCount] = useState<number>(PRODUCTS_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleProductsCount(PRODUCTS_PAGE_SIZE);
+  }, [productCategory, productBrand, productSearch]);
   
   const { data: products, isLoading: productsLoading, error: productsError } = useProducts(
     productCategory,
@@ -140,6 +146,18 @@ export const SteelPickleballHome: React.FC = () => {
 
             {/* Right: Auth, Cart & Booking Button (CHỐNG XUỐNG DÒNG) */}
             <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 whitespace-nowrap">
+
+              {/* Nút Lịch đã đặt nhanh khi đã đăng nhập */}
+              {isAuthenticated && user && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/account?tab=bookings')}
+                  className="hidden sm:flex px-3 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 transition-colors cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-neutral-600" />
+                  <span>LỊCH ĐÃ ĐẶT</span>
+                </button>
+              )}
 
               {/* Nút Giỏ hàng Pro Shop */}
               <button
@@ -588,7 +606,7 @@ export const SteelPickleballHome: React.FC = () => {
           </div>
 
           {/* 1. KHỐI DANH MỤC SẢN PHẨM CHÍNH (Category Cards) */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mt-8 font-mono text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mt-8 font-mono text-xs">
             <button
               onClick={() => {
                 setProductCategory('all');
@@ -607,7 +625,7 @@ export const SteelPickleballHome: React.FC = () => {
                 TẤT CẢ DỤNG CỤ
               </span>
               <span className={`text-[11px] mt-2 block ${productCategory === 'all' ? 'text-neutral-300' : 'text-neutral-400'}`}>
-                48 Sản phẩm
+                176 Sản phẩm
               </span>
             </button>
 
@@ -626,7 +644,7 @@ export const SteelPickleballHome: React.FC = () => {
                 VỢT PICKLEBALL
               </span>
               <span className={`text-[11px] mt-2 block ${productCategory === 'paddles' ? 'text-neutral-300' : 'text-neutral-400'}`}>
-                16 Dòng cao cấp
+                117 Dòng vợt
               </span>
             </button>
 
@@ -642,10 +660,29 @@ export const SteelPickleballHome: React.FC = () => {
                 [03] GIÀY THI ĐẤU
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
-                GIÀY & BALO
+                GIÀY THỂ THAO
               </span>
               <span className={`text-[11px] mt-2 block ${productCategory === 'shoes_bags' ? 'text-neutral-300' : 'text-neutral-400'}`}>
-                20 Mẫu chuyên sân
+                6 Đôi chuyên sân
+              </span>
+            </button>
+
+            <button
+              onClick={() => setProductCategory('bags')}
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between ${
+                productCategory === 'bags'
+                  ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
+                  : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
+              }`}
+            >
+              <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'bags' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
+                [04] BALO & TÚI
+              </span>
+              <span className="text-sm font-bold uppercase mt-1 block">
+                TÚI ĐỰNG VỢT
+              </span>
+              <span className={`text-[11px] mt-2 block ${productCategory === 'bags' ? 'text-neutral-300' : 'text-neutral-400'}`}>
+                22 Mẫu balo & túi
               </span>
             </button>
 
@@ -658,32 +695,32 @@ export const SteelPickleballHome: React.FC = () => {
               }`}
             >
               <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'balls' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
-                [04] BÓNG THI ĐẤU
+                [05] BÓNG THI ĐẤU
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 BÓNG CHUẨN USAPA
               </span>
               <span className={`text-[11px] mt-2 block ${productCategory === 'balls' ? 'text-neutral-300' : 'text-neutral-400'}`}>
-                Franklin & Dura
+                6 Dòng bóng thi đấu
               </span>
             </button>
 
             <button
               onClick={() => setProductCategory('accessories')}
-              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between col-span-2 lg:col-span-1 ${
+              className={`p-4 border text-left transition-all duration-300 ease-out transform hover:-translate-y-1 hover:shadow-md active:scale-98 cursor-pointer flex flex-col justify-between ${
                 productCategory === 'accessories'
                   ? 'bg-neutral-900 text-white border-neutral-900 shadow-md ring-1 ring-neutral-900'
                   : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
               }`}
             >
               <span className={`text-[10px] uppercase tracking-widest block transition-colors ${productCategory === 'accessories' ? 'text-neutral-300 font-bold' : 'text-neutral-400'}`}>
-                [05] PHỤ KIỆN
+                [06] PHỤ KIỆN
               </span>
               <span className="text-sm font-bold uppercase mt-1 block">
                 BẢO VỆ & VỆ SINH
               </span>
               <span className={`text-[11px] mt-2 block ${productCategory === 'accessories' ? 'text-neutral-300' : 'text-neutral-400'}`}>
-                10 Phụ kiện thi đấu
+                25 Phụ kiện thi đấu
               </span>
             </button>
           </div>
@@ -694,7 +731,7 @@ export const SteelPickleballHome: React.FC = () => {
               <Filter className="w-3 h-3" />
               HÃNG:
             </span>
-            {['all', 'JOOLA', 'ASICS', 'YONEX', 'WILSON', 'NIKE', 'ADIDAS', 'BABOLAT', 'SELKIRK', 'KAMITO', 'SYPIK', 'MCDAVID', 'FRANKLIN'].map((b) => (
+            {['all', 'JOOLA', 'ASICS', 'PASSION', 'YONEX', 'WILSON', 'NIKE', 'ADIDAS', 'BABOLAT', 'SELKIRK', 'KAMITO', 'SYPIK', 'MCDAVID', 'FRANKLIN'].map((b) => (
               <button
                 key={b}
                 onClick={() => setProductBrand(b)}
@@ -715,9 +752,10 @@ export const SteelPickleballHome: React.FC = () => {
           <div>
             HIỂN THỊ:{' '}
             <span className="font-bold text-neutral-900">
-              {products ? products.length : 0}
-            </span>{' '}
-            SẢN PHẨM {productCategory !== 'all' ? `THUỘC DANH MỤC` : ''}
+              {products ? Math.min(visibleProductsCount, products.length) : 0}
+            </span>
+            {products && products.length > 0 ? ` / ${products.length}` : ''} SẢN PHẨM{' '}
+            {productCategory !== 'all' ? `THUỘC DANH MỤC` : ''}
           </div>
           {(productCategory !== 'all' || productBrand !== 'all' || productSearch) && (
             <button
@@ -761,14 +799,46 @@ export const SteelPickleballHome: React.FC = () => {
 
         {/* Products Grid */}
         {!productsLoading && !productsError && products && products.length > 0 && (
-          <div
-            key={`${productCategory}-${productBrand}-${productSearch}`}
-            className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 animate-fadeIn"
-          >
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          <>
+            <div
+              key={`${productCategory}-${productBrand}-${productSearch}`}
+              className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 animate-fadeIn"
+            >
+              {products.slice(0, visibleProductsCount).map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+
+            {/* Load More / Collapse Controls */}
+            {(visibleProductsCount < products.length || visibleProductsCount > PRODUCTS_PAGE_SIZE) && (
+              <div className="mt-10 flex flex-wrap items-center justify-center gap-3 font-mono text-xs">
+                {visibleProductsCount < products.length && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleProductsCount((prev) => prev + PRODUCTS_PAGE_SIZE)}
+                    className="px-7 py-3 bg-[#111111] hover:bg-neutral-800 text-white uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-2 shadow-xs"
+                  >
+                    <span>
+                      [ HIỆN THÊM {Math.min(PRODUCTS_PAGE_SIZE, products.length - visibleProductsCount)} SẢN PHẨM ]
+                    </span>
+                    <span className="text-neutral-400">
+                      (CÒN {products.length - visibleProductsCount})
+                    </span>
+                  </button>
+                )}
+
+                {visibleProductsCount > PRODUCTS_PAGE_SIZE && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleProductsCount(PRODUCTS_PAGE_SIZE)}
+                    className="px-5 py-3 border border-neutral-300 hover:border-black text-neutral-700 hover:text-black uppercase tracking-widest transition-all cursor-pointer"
+                  >
+                    [ THU GỌN ]
+                  </button>
+                )}
+              </div>
+            )}
+          </>
         )}
 
       </section>

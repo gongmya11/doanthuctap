@@ -110,8 +110,44 @@ async function importCourts() {
     throw new Error('File courts.csv không có dữ liệu hợp lệ.');
   }
 
+  const header = rows[0].map((h) => h.trim().toLowerCase());
+  const isAlready12Cols = header.length >= 12 && header[0] === 'khuvuc' && header[1] === 'tensan';
+
   const dataRows = rows.slice(1);
   const formattedCourts = dataRows.map((cols) => {
+    if (isAlready12Cols) {
+      const [
+        area = '',
+        name = '',
+        type = 'Indoor',
+        district = '',
+        amenities = '',
+        description = '',
+        address = '',
+        scale_hours = 'Đang cập nhật',
+        price_range = 'Liên hệ',
+        rawBasePrice = '150000',
+        note = '',
+        image_url = '',
+      ] = cols;
+
+      return {
+        area: area.trim(),
+        name: name.trim(),
+        type: type.trim() || 'Indoor',
+        district: district.trim() || extractDistrict(name, address),
+        address: address.trim(),
+        amenities: amenities.trim(),
+        description: description.trim(),
+        scale_hours: scale_hours.trim() || 'Đang cập nhật',
+        price_range: price_range.trim() || 'Liên hệ',
+        price_per_hour: Number(String(rawBasePrice).replace(/[^\d]/g, '')) || parseBasePrice(price_range),
+        note: note.trim(),
+        image_url: image_url.trim(),
+        status: 'active',
+      };
+    }
+
     const [
       rawArea = '',
       rawName = '',

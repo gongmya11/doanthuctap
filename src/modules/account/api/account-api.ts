@@ -36,6 +36,13 @@ export async function getMyBookingsApi(): Promise<CustomerBooking[]> {
   return response as unknown as CustomerBooking[];
 }
 
+export async function cancelMyBookingApi(
+  bookingId: number
+): Promise<{ message: string; id: number; status: string }> {
+  const response = await apiClient.patch(`/account/bookings/${bookingId}/cancel`);
+  return response as unknown as { message: string; id: number; status: string };
+}
+
 export async function lookupOrderByCodeApi(orderCode: string): Promise<CustomerOrder> {
   const response = await apiClient.get(`/orders/${encodeURIComponent(orderCode.trim())}`);
   return response as unknown as CustomerOrder;

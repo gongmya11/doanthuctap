@@ -124,7 +124,7 @@ export async function initDatabase() {
         id INT AUTO_INCREMENT PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         brand VARCHAR(100) NOT NULL,
-        category ENUM('paddles', 'balls', 'shoes_bags', 'accessories') NOT NULL,
+        category ENUM('paddles', 'balls', 'shoes_bags', 'bags', 'accessories') NOT NULL,
         price DECIMAL(10, 2) NOT NULL,
         original_price DECIMAL(10, 2) NULL,
         stock INT DEFAULT 50,
@@ -136,6 +136,25 @@ export async function initDatabase() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    try {
+      await conn.query(
+        "ALTER TABLE products MODIFY COLUMN category ENUM('paddles', 'balls', 'shoes_bags', 'bags', 'accessories') NOT NULL"
+      );
+    } catch (err) { /* Ignored */ }
+
+    // Bổ sung các cột chuẩn hóa nghiệp vụ đặt sân cho bảng bookings
+    const extraBookingColumns = [
+      'booking_code VARCHAR(30) UNIQUE NULL AFTER id',
+      'note TEXT NULL AFTER total_price',
+      "payment_method ENUM('pay_at_court', 'vietqr', 'vnpay') DEFAULT 'pay_at_court' AFTER note",
+      "payment_status ENUM('unpaid', 'paid') DEFAULT 'unpaid' AFTER payment_method",
+    ];
+    for (const colDef of extraBookingColumns) {
+      try {
+        await conn.query(`ALTER TABLE bookings ADD COLUMN ${colDef}`);
+      } catch (err) { /* Ignored if column already exists */ }
+    }
 
     // Tạo bảng orders (Đơn đặt mua dụng cụ)
     await conn.query(`

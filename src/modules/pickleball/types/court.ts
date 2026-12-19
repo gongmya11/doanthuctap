@@ -23,12 +23,16 @@ export type Court = z.infer<typeof courtSchema>;
 // Schema cho đơn đặt lịch (Booking)
 export const bookingSchema = z.object({
     id: z.number().optional(),
+    booking_code: z.string().optional(),
     user_id: z.number().optional(), // Backend lấy từ JWT token, frontend không cần gửi
     court_id: z.number(),
     booking_date: z.string(), // Định dạng YYYY-MM-DD
-    start_time: z.string(),   // Định dạng HH:MM:SS
-    end_time: z.string(),     // Định dạng HH:MM:SS
-    total_price: z.number(),
+    slots: z.array(z.string()).optional(),
+    start_time: z.string().optional(),   // Định dạng HH:MM:SS
+    end_time: z.string().optional(),     // Định dạng HH:MM:SS
+    total_price: z.number().optional(),
+    note: z.string().nullable().optional(),
+    payment_method: z.enum(['pay_at_court', 'vietqr', 'vnpay']).optional(),
     status: z.enum(['pending', 'confirmed', 'cancelled']).optional(),
 });
 

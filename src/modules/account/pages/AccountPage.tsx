@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/modules/auth/store/useAuthStore';
 import {
+  cancelMyBookingApi,
   cancelMyOrderApi,
   getAccountOverviewApi,
   getMyBookingsApi,
@@ -109,6 +110,8 @@ export const AccountPage: React.FC = () => {
   );
 
   const [cancellingCode, setCancellingCode] = useState<string | null>(null);
+  const [cancellingBookingId, setCancellingBookingId] = useState<number | null>(null);
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'past' | 'cancelled'>('all');
 
   useEffect(() => {
     const tabParam = searchParams.get('tab') as AccountTab | null;
@@ -200,6 +203,33 @@ export const AccountPage: React.FC = () => {
       setPageError(err.message || 'Không thể hủy đơn hàng');
     } finally {
       setCancellingCode(null);
+    }
+  };
+
+  const isBookingUpcoming = (b: CustomerBooking) => {
+    if (b.status === 'cancelled') return false;
+    const now = new Date();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(
+      2,
+      '0'
+    )}:00`;
+    const bDate = String(b.booking_date).slice(0, 10);
+    return bDate > todayLocal || (bDate === todayLocal && String(b.start_time) > nowTime);
+  };
+
+  const handleCancelBooking = async (bookingId: number) => {
+    setCancellingBookingId(bookingId);
+    setPageError(null);
+    try {
+      await cancelMyBookingApi(bookingId);
+      await loadAccountData();
+    } catch (err: any) {
+      setPageError(err.message || 'Không thể hủy lịch đặt sân');
+    } finally {
+      setCancellingBookingId(null);
     }
   };
 
@@ -850,7 +880,52 @@ export const AccountPage: React.FC = () => {
             {/* TAB 3: LỊCH ĐẶT SÂN CỦA TÔI */}
             {/* ================================================== */}
             {activeTab === 'bookings' && (
-              <div className="space-y-4">
+              <div className="space-y-5">
+                {bookings.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-neutral-200 p-4 font-mono text-xs">
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { id: 'all', label: `TẤT CẢ (${bookings.length})` },
+                          {
+                            id: 'upcoming',
+                            label: `SẮP TỚI (${bookings.filter((b) => isBookingUpcoming(b)).length})`,
+                          },
+                          {
+                            id: 'past',
+                            label: `ĐÃ QUA (${
+                              bookings.filter((b) => b.status !== 'cancelled' && !isBookingUpcoming(b)).length
+                            })`,
+                          },
+                          {
+                            id: 'cancelled',
+                            label: `ĐÃ HỦY (${bookings.filter((b) => b.status === 'cancelled').length})`,
+                          },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setBookingFilter(f.id)}
+                          className={`px-3 py-1.5 border text-[11px] uppercase cursor-pointer transition-colors ${
+                            bookingFilter === f.id
+                              ? 'bg-[#111111] text-white border-[#111111]'
+                              : 'bg-white text-neutral-700 border-neutral-300 hover:border-black'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                    <Link
+                      to="/#courts"
+                      className="text-[11px] uppercase underline underline-offset-4 text-neutral-700 hover:text-black"
+                    >
+                      [ + ĐẶT THÊM SÂN ]
+                    </Link>
+                  </div>
+                )}
+
                 {bookings.length === 0 ? (
                   <div className="bg-white border border-neutral-200 p-12 text-center space-y-3">
                     <Calendar className="w-8 h-8 text-neutral-300 mx-auto" />
@@ -867,57 +942,105 @@ export const AccountPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {bookings.map((b) => (
-                      <div key={b.id} className="bg-white border border-neutral-200 p-5 space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <span className="font-mono text-[10px] uppercase tracking-widest text-neutral-400">
-                              [ BOOKING #{b.id} · {b.court_type?.toUpperCase() || 'COURT'} ]
-                            </span>
-                            <h3 className="text-base font-bold uppercase tracking-tight mt-0.5">
-                              {b.court_name || `Sân #${b.court_id}`}
-                            </h3>
-                            <p className="font-mono text-[11px] text-neutral-500 flex items-center gap-1 mt-1">
-                              <MapPin className="w-3 h-3" />
-                              {b.court_address
-                                ? `${b.court_address}, ${b.court_district || ''}`
-                                : b.court_district || 'TP. HCM'}
-                            </p>
-                          </div>
-                          <span
-                            className={`px-2.5 py-0.5 border font-mono text-[10px] uppercase ${
-                              b.status === 'confirmed'
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : b.status === 'cancelled'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {b.status === 'confirmed'
-                              ? 'ĐÃ XÁC NHẬN'
-                              : b.status === 'cancelled'
-                              ? 'ĐÃ HỦY'
-                              : 'CHỜ DUYỆT'}
-                          </span>
-                        </div>
+                    {bookings
+                      .filter((b) => {
+                        if (bookingFilter === 'upcoming') return isBookingUpcoming(b);
+                        if (bookingFilter === 'past') return b.status !== 'cancelled' && !isBookingUpcoming(b);
+                        if (bookingFilter === 'cancelled') return b.status === 'cancelled';
+                        return true;
+                      })
+                      .map((b) => {
+                        const upcoming = isBookingUpcoming(b);
+                        return (
+                          <div key={b.id} className="bg-white border border-neutral-200 p-5 space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-neutral-500">
+                                  <span className="font-bold text-neutral-900">
+                                    {b.booking_code || `BKG-#${b.id}`}
+                                  </span>
+                                  <span>·</span>
+                                  <span>{b.court_type?.toUpperCase() || 'COURT'}</span>
+                                </div>
+                                <h3 className="text-base font-bold uppercase tracking-tight mt-1">
+                                  {b.court_name || `Sân #${b.court_id}`}
+                                </h3>
+                                <p className="font-mono text-[11px] text-neutral-500 flex items-center gap-1 mt-1">
+                                  <MapPin className="w-3 h-3" />
+                                  {b.court_address
+                                    ? `${b.court_address}, ${b.court_district || ''}`
+                                    : b.court_district || 'TP. HCM'}
+                                </p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <span
+                                  className={`px-2.5 py-0.5 border font-mono text-[10px] uppercase ${
+                                    b.status === 'cancelled'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : upcoming
+                                      ? b.status === 'pending'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : 'bg-neutral-100 text-neutral-600 border-neutral-300'
+                                  }`}
+                                >
+                                  {b.status === 'cancelled'
+                                    ? 'ĐÃ HỦY'
+                                    : !upcoming
+                                    ? 'ĐÃ HOÀN THÀNH'
+                                    : b.status === 'pending'
+                                    ? 'CHỜ THANH TOÁN'
+                                    : 'SẮP TỚI'}
+                                </span>
+                                {b.payment_method && (
+                                  <span className="font-mono text-[10px] text-neutral-400 uppercase">
+                                    {b.payment_method === 'vietqr'
+                                      ? 'VietQR'
+                                      : b.payment_method === 'vnpay'
+                                      ? 'VNPay'
+                                      : 'Trả tại sân'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
 
-                        <div className="pt-3 border-t border-neutral-100 flex items-center justify-between font-mono text-xs">
-                          <div>
-                            <span className="text-neutral-500">Ngày: </span>
-                            <strong className="text-neutral-900">
-                              {String(b.booking_date).slice(0, 10)}
-                            </strong>
-                            <span className="text-neutral-400 mx-2">|</span>
-                            <strong className="text-neutral-900">
-                              {String(b.start_time).slice(0, 5)} – {String(b.end_time).slice(0, 5)}
-                            </strong>
+                            {b.note && (
+                              <p className="font-mono text-[11px] text-neutral-600 bg-neutral-50 px-3 py-1.5 border border-neutral-100">
+                                Ghi chú: {b.note}
+                              </p>
+                            )}
+
+                            <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                              <div>
+                                <span className="text-neutral-500">Ngày: </span>
+                                <strong className="text-neutral-900">
+                                  {String(b.booking_date).slice(0, 10)}
+                                </strong>
+                                <span className="text-neutral-400 mx-2">|</span>
+                                <strong className="text-neutral-900">
+                                  {String(b.start_time).slice(0, 5)} – {String(b.end_time).slice(0, 5)}
+                                </strong>
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                <span className="font-bold text-neutral-950">
+                                  {formatCurrency(b.total_price)}
+                                </span>
+                                {upcoming && (
+                                  <button
+                                    type="button"
+                                    disabled={cancellingBookingId === b.id}
+                                    onClick={() => handleCancelBooking(b.id)}
+                                    className="px-2.5 py-1 border border-rose-200 text-rose-700 hover:bg-rose-50 font-mono text-[10px] uppercase cursor-pointer disabled:opacity-50"
+                                  >
+                                    {cancellingBookingId === b.id ? '[ ... ]' : '[ HỦY LỊCH ]'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                          <span className="font-bold text-neutral-950">
-                            {formatCurrency(b.total_price)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                        );
+                      })}
                   </div>
                 )}
               </div>

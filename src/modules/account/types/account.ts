@@ -94,11 +94,15 @@ export interface CustomerOrder {
 
 export interface CustomerBooking {
   id: number;
+  booking_code?: string | null;
   court_id: number;
   booking_date: string;
   start_time: string;
   end_time: string;
   total_price: number;
+  note?: string | null;
+  payment_method?: 'pay_at_court' | 'vietqr' | 'vnpay';
+  payment_status?: 'unpaid' | 'paid';
   status: 'pending' | 'confirmed' | 'cancelled';
   created_at: string;
   court_name?: string;

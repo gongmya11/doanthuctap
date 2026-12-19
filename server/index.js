@@ -460,7 +460,10 @@ app.patch('/api/account/orders/:code/cancel', authenticateToken, async (req, res
 app.get('/api/account/bookings', authenticateToken, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT b.id, b.court_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.created_at,
+      `SELECT b.id, b.booking_code, b.court_id,
+              DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
+              b.start_time, b.end_time,
+              b.total_price, b.note, b.payment_method, b.payment_status, b.status, b.created_at,
               c.name AS court_name, c.type AS court_type, c.address AS court_address, c.district AS court_district
        FROM bookings b
        LEFT JOIN courts c ON b.court_id = c.id
@@ -478,6 +481,55 @@ app.get('/api/account/bookings', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Lỗi lấy lịch đặt sân cá nhân:', error);
     res.status(500).json({ message: 'Không thể tải lịch đặt sân' });
+  }
+});
+
+// Khách tự hủy lịch đặt sân trước giờ chơi
+app.patch('/api/account/bookings/:id/cancel', authenticateToken, async (req, res) => {
+  try {
+    const bookingId = Number(req.params.id);
+    if (!bookingId) {
+      return res.status(400).json({ message: 'Mã lịch đặt sân không hợp lệ' });
+    }
+
+    const [rows] = await pool.query(
+      'SELECT id, booking_date, start_time, status FROM bookings WHERE id = ? AND user_id = ? LIMIT 1',
+      [bookingId, req.user.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy lịch đặt sân thuộc tài khoản của bạn' });
+    }
+
+    const booking = rows[0];
+    if (booking.status === 'cancelled') {
+      return res.status(400).json({ message: 'Lịch đặt sân này đã được hủy trước đó' });
+    }
+
+    // Kiểm tra theo giờ Việt Nam (UTC+7): không cho hủy lịch đã qua giờ bắt đầu
+    const nowVn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const todayVn = nowVn.toISOString().slice(0, 10);
+    const nowTimeVn = nowVn.toISOString().slice(11, 19);
+    const bDateStr =
+      booking.booking_date instanceof Date
+        ? `${booking.booking_date.getFullYear()}-${String(booking.booking_date.getMonth() + 1).padStart(2, '0')}-${String(
+            booking.booking_date.getDate()
+          ).padStart(2, '0')}`
+        : String(booking.booking_date).slice(0, 10);
+
+    if (bDateStr < todayVn || (bDateStr === todayVn && String(booking.start_time) <= nowTimeVn)) {
+      return res.status(400).json({ message: 'Không thể hủy lịch đã đến hoặc đã qua giờ thi đấu' });
+    }
+
+    await pool.query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [bookingId]);
+    try {
+      await buildAndSyncCustomerInsights(pool, req.user.id, req.user.email || '');
+    } catch (e) { /* Non-blocking */ }
+
+    res.json({ message: 'Đã hủy lịch đặt sân thành công', id: bookingId, status: 'cancelled' });
+  } catch (error) {
+    console.error('Lỗi hủy lịch đặt sân:', error);
+    res.status(500).json({ message: 'Không thể hủy lịch đặt sân lúc này' });
   }
 });
 
@@ -551,7 +603,9 @@ app.get('/api/bookings', async (req, res) => {
   try {
     const { court_id, booking_date } = req.query;
     let sql = `
-      SELECT b.id, b.court_id, b.booking_date, b.start_time, b.end_time, b.status, c.name as court_name
+      SELECT b.id, b.booking_code, b.court_id,
+             DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
+             b.start_time, b.end_time, b.status, c.name as court_name
       FROM bookings b
       LEFT JOIN courts c ON b.court_id = c.id
       WHERE 1=1
@@ -575,72 +629,224 @@ app.get('/api/bookings', async (req, res) => {
   }
 });
 
-// Tạo đơn đặt sân (BẮT BUỘC ĐĂNG NHẬP — user_id được lấy từ JWT Token đã xác thực)
-app.post('/api/bookings', authenticateToken, async (req, res) => {
-  try {
-    // Bảo mật: Lấy chính xác ID người dùng từ JWT token đã ký, chặn triệt để hành vi mạo danh user_id (IDOR)
-    const authenticatedUserId = req.user.id;
-    const { court_id, booking_date, start_time, end_time, total_price, status } = req.body;
+// Helper gom nhóm các slot liên tiếp và tự tính giá (bao gồm phụ phí Giờ vàng 17:00 - 21:00 +20%)
+const PEAK_START_HOURS = new Set([17, 18, 19, 20]);
 
-    if (!court_id || !booking_date || !start_time || !end_time) {
-      return res.status(400).json({ message: 'Thiếu thông tin đặt sân bắt buộc' });
+function buildContiguousRangesFromSlots(slots, basePricePerHour) {
+  const uniqueHours = [...new Set(
+    slots
+      .map((s) => {
+        const h = parseInt(String(s).split(':')[0], 10);
+        return Number.isInteger(h) ? h : null;
+      })
+      .filter((h) => h !== null && h >= 6 && h <= 21)
+  )].sort((a, b) => a - b);
+
+  if (uniqueHours.length === 0) return [];
+
+  const groups = [];
+  let currentGroup = [uniqueHours[0]];
+  for (let i = 1; i < uniqueHours.length; i++) {
+    if (uniqueHours[i] === uniqueHours[i - 1] + 1) {
+      currentGroup.push(uniqueHours[i]);
+    } else {
+      groups.push(currentGroup);
+      currentGroup = [uniqueHours[i]];
+    }
+  }
+  groups.push(currentGroup);
+
+  return groups.map((hours) => {
+    const startH = hours[0];
+    const endH = hours[hours.length - 1] + 1;
+    const totalPrice = hours.reduce((sum, h) => {
+      const multiplier = PEAK_START_HOURS.has(h) ? 1.2 : 1;
+      return sum + Math.round(basePricePerHour * multiplier);
+    }, 0);
+
+    return {
+      start_time: `${String(startH).padStart(2, '0')}:00:00`,
+      end_time: `${String(endH).padStart(2, '0')}:00:00`,
+      total_price: totalPrice,
+    };
+  });
+}
+
+// Tạo đơn đặt sân (BẮT BUỘC ĐĂNG NHẬP — user_id lấy từ JWT Token, server tự tính giá & Transaction chống trùng)
+app.post('/api/bookings', authenticateToken, async (req, res) => {
+  const connection = await pool.getConnection();
+  try {
+    const authenticatedUserId = req.user.id;
+    const {
+      court_id,
+      booking_date,
+      slots,
+      start_time,
+      end_time,
+      note,
+      payment_method = 'pay_at_court',
+    } = req.body;
+
+    if (!court_id || !booking_date) {
+      return res.status(400).json({ message: 'Thiếu thông tin sân hoặc ngày thi đấu' });
     }
 
-    // 1. Kiểm tra trạng thái sân
-    const [court] = await pool.query('SELECT status, price_per_hour FROM courts WHERE id = ?', [court_id]);
-    if (court.length === 0) {
+    // 1. Kiểm tra ngày/giờ không nằm trong quá khứ (theo giờ Việt Nam UTC+7)
+    const nowVn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const todayVn = nowVn.toISOString().slice(0, 10);
+    const nowTimeVn = nowVn.toISOString().slice(11, 19);
+
+    if (booking_date < todayVn) {
+      return res.status(400).json({ message: 'Không thể đặt lịch cho ngày đã qua' });
+    }
+
+    // 2. Kiểm tra trạng thái sân
+    const [courtRows] = await connection.query(
+      'SELECT id, name, status, price_per_hour FROM courts WHERE id = ?',
+      [court_id]
+    );
+    if (courtRows.length === 0) {
       return res.status(404).json({ message: 'Sân không tồn tại trên hệ thống' });
     }
-    if (court[0].status === 'maintenance') {
+    const court = courtRows[0];
+    if (court.status === 'maintenance') {
       return res.status(400).json({ message: 'Sân đang trong giai đoạn bảo trì, tạm thời không thể đặt' });
     }
 
-    // 2. Chống Double-Booking bằng Transaction & Lock cơ sở dữ liệu
-    // Khung giờ xung đột: (start_time < new_end) AND (end_time > new_start)
-    const [conflicts] = await pool.query(
-      `SELECT id FROM bookings 
-       WHERE court_id = ? 
-         AND booking_date = ? 
-         AND status != 'cancelled'
-         AND start_time < ? 
-         AND end_time > ?`,
-      [court_id, booking_date, end_time, start_time]
-    );
+    const basePrice = Number(court.price_per_hour) || 150000;
 
-    if (conflicts.length > 0) {
-      return res.status(409).json({ 
-        message: 'Khung giờ bạn chọn vừa có người đặt trước. Vui lòng chọn khung giờ khác.' 
+    // 3. Chuẩn hóa các khung giờ đặt (ưu tiên mảng slots để tách đúng các cụm liên tiếp)
+    let ranges = [];
+    if (Array.isArray(slots) && slots.length > 0) {
+      ranges = buildContiguousRangesFromSlots(slots, basePrice);
+    } else if (start_time && end_time) {
+      const startH = parseInt(String(start_time).split(':')[0], 10);
+      const endH = parseInt(String(end_time).split(':')[0], 10);
+      if (Number.isInteger(startH) && Number.isInteger(endH) && endH > startH) {
+        const expandedSlots = [];
+        for (let h = startH; h < endH; h++) {
+          expandedSlots.push(`${String(h).padStart(2, '0')}:00`);
+        }
+        ranges = buildContiguousRangesFromSlots(expandedSlots, basePrice);
+      }
+    }
+
+    if (ranges.length === 0) {
+      return res.status(400).json({ message: 'Vui lòng chọn ít nhất 1 khung giờ thi đấu hợp lệ' });
+    }
+
+    // Chặn các ca đã trôi qua trong ngày hôm nay
+    if (booking_date === todayVn) {
+      const hasPastSlot = ranges.some((r) => r.start_time <= nowTimeVn);
+      if (hasPastSlot) {
+        return res.status(400).json({ message: 'Không thể đặt khung giờ đã trôi qua trong ngày hôm nay' });
+      }
+    }
+
+    const validPaymentMethod = ['pay_at_court', 'vietqr', 'vnpay'].includes(payment_method)
+      ? payment_method
+      : 'pay_at_court';
+    const initialStatus = validPaymentMethod === 'vietqr' ? 'pending' : 'confirmed';
+    const cleanNote = note ? String(note).trim() : null;
+
+    // 4. Bắt đầu Transaction & Row-level Lock chống Double-Booking
+    await connection.beginTransaction();
+
+    const createdBookings = [];
+    let grandTotal = 0;
+
+    for (const r of ranges) {
+      const [conflicts] = await connection.query(
+        `SELECT id FROM bookings
+         WHERE court_id = ?
+           AND booking_date = ?
+           AND status != 'cancelled'
+           AND start_time < ?
+           AND end_time > ?
+         FOR UPDATE`,
+        [court_id, booking_date, r.end_time, r.start_time]
+      );
+
+      if (conflicts.length > 0) {
+        await connection.rollback();
+        return res.status(409).json({
+          message: `Khung giờ ${r.start_time.slice(0, 5)} – ${r.end_time.slice(0, 5)} vừa có người đặt trước. Vui lòng chọn ca khác.`,
+        });
+      }
+
+      const bookingCode = `BKG-${Math.floor(100000 + Math.random() * 900000)}`;
+      const [result] = await connection.query(
+        `INSERT INTO bookings (booking_code, user_id, court_id, booking_date, start_time, end_time, total_price, note, payment_method, payment_status, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?)`,
+        [
+          bookingCode,
+          authenticatedUserId,
+          court_id,
+          booking_date,
+          r.start_time,
+          r.end_time,
+          r.total_price,
+          cleanNote,
+          validPaymentMethod,
+          initialStatus,
+        ]
+      );
+
+      grandTotal += r.total_price;
+      createdBookings.push({
+        id: result.insertId,
+        booking_code: bookingCode,
+        user_id: authenticatedUserId,
+        court_id,
+        booking_date,
+        start_time: r.start_time,
+        end_time: r.end_time,
+        total_price: r.total_price,
+        note: cleanNote,
+        payment_method: validPaymentMethod,
+        payment_status: 'unpaid',
+        status: initialStatus,
       });
     }
 
-    // 3. Lưu đơn đặt hợp lệ
-    const [result] = await pool.query(
-      `INSERT INTO bookings (user_id, court_id, booking_date, start_time, end_time, total_price, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [authenticatedUserId, court_id, booking_date, start_time, end_time, total_price || 0, status || 'confirmed']
-    );
+    await connection.commit();
 
     try {
       await buildAndSyncCustomerInsights(pool, authenticatedUserId, req.user.email || '');
     } catch (e) { /* Non-blocking insight sync */ }
 
+    const bankAccount = {
+      bank: 'TPBank',
+      accountNo: '090123456789',
+      accountName: 'HOUSE OF STEEL PICKLEBALL',
+    };
+    const primaryCode = createdBookings.map((b) => b.booking_code).join(' ');
+    const vietQrUrl =
+      validPaymentMethod === 'vietqr'
+        ? `https://img.vietqr.io/image/${bankAccount.bank}-${bankAccount.accountNo}-compact2.png?amount=${grandTotal}&addInfo=${encodeURIComponent(primaryCode)}&accountName=${encodeURIComponent(bankAccount.accountName)}`
+        : null;
+
     res.status(201).json({
-      message: 'Đặt sân thành công!',
-      booking_id: result.insertId,
-      booking: {
-        id: result.insertId,
-        user_id: authenticatedUserId,
-        court_id,
-        booking_date,
-        start_time,
-        end_time,
-        total_price,
-        status: status || 'confirmed',
-      }
+      message:
+        createdBookings.length > 1
+          ? `Đã tách và đặt thành công ${createdBookings.length} khung giờ!`
+          : 'Đặt sân thành công!',
+      booking_id: createdBookings[0].id,
+      booking_code: createdBookings[0].booking_code,
+      total_amount: grandTotal,
+      booking: createdBookings[0],
+      bookings: createdBookings,
+      vietqr_url: vietQrUrl,
+      bank_account: validPaymentMethod === 'vietqr' ? bankAccount : null,
     });
   } catch (error) {
+    try {
+      await connection.rollback();
+    } catch { /* ignore */ }
     console.error('Lỗi create booking:', error);
     res.status(500).json({ message: 'Lỗi trong quá trình tạo đơn đặt sân' });
+  } finally {
+    connection.release();
   }
 });
 

@@ -23,6 +23,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         return 'BÓNG THI ĐẤU';
       case 'shoes_bags':
         return 'GIÀY THỂ THAO';
+      case 'bags':
+        return 'BALO & TÚI';
       case 'accessories':
         return 'PHỤ KIỆN & BẢO HỘ';
       default:
@@ -111,9 +113,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             </div>
             <div className="flex items-baseline gap-2.5 flex-wrap">
               <span className="text-xl sm:text-2xl font-black text-neutral-950 font-sans tracking-tight whitespace-nowrap">
-                {formatCurrency(product.price)}
+                {product.price > 0 ? formatCurrency(product.price) : 'LIÊN HỆ'}
               </span>
-              {product.original_price && (
+              {product.original_price && product.original_price > product.price && (
                 <span className="text-xs text-neutral-400 line-through whitespace-nowrap">
                   {formatCurrency(product.original_price)}
                 </span>
@@ -123,13 +125,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
           {/* Tầng 2: Nút Thêm vào giỏ hàng (xuống 1 bậc, căn phải đúng theo hình vẽ) */}
           <div className="flex items-center justify-end pt-1">
-            <button
-              onClick={() => addItem(product)}
-              className="px-5 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-wider transition-all cursor-pointer inline-flex items-center justify-center gap-2 shadow-xs active:scale-98"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-              <span>[ THÊM VÀO GIỎ ]</span>
-            </button>
+            {product.price > 0 ? (
+              <button
+                onClick={() => addItem(product)}
+                className="px-5 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-wider transition-all cursor-pointer inline-flex items-center justify-center gap-2 shadow-xs active:scale-98"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span>[ THÊM VÀO GIỎ ]</span>
+              </button>
+            ) : (
+              <span className="px-4 py-2.5 border border-neutral-300 text-neutral-500 font-mono text-[11px] uppercase tracking-wider">
+                [ LIÊN HỆ BÁO GIÁ ]
+              </span>
+            )}
           </div>
         </div>
 

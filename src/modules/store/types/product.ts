@@ -4,7 +4,7 @@ export const productSchema = z.object({
   id: z.number(),
   name: z.string(),
   brand: z.string(),
-  category: z.enum(['paddles', 'balls', 'shoes_bags', 'accessories']),
+  category: z.enum(['paddles', 'balls', 'shoes_bags', 'bags', 'accessories']),
   price: z.number(),
   original_price: z.number().nullable().optional(),
   stock: z.number().default(0),

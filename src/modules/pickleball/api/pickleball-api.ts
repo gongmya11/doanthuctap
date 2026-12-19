@@ -3,17 +3,36 @@ import type { Court, BookingInput } from '../types/court';
 
 export interface BookingRecord {
   id: number;
+  booking_code?: string;
   user_id: number;
   court_id: number;
   booking_date: string;
   start_time: string;
   end_time: string;
   total_price: number;
+  note?: string | null;
+  payment_method?: 'pay_at_court' | 'vietqr' | 'vnpay';
+  payment_status?: 'unpaid' | 'paid';
   status: 'pending' | 'confirmed' | 'cancelled';
   court_name?: string;
   user_name?: string;
   user_email?: string;
   created_at: string;
+}
+
+export interface CreateBookingResponse {
+  message: string;
+  booking_id: number;
+  booking_code?: string;
+  total_amount?: number;
+  booking: BookingRecord;
+  bookings?: BookingRecord[];
+  vietqr_url?: string | null;
+  bank_account?: {
+    bank: string;
+    accountNo: string;
+    accountName: string;
+  } | null;
 }
 
 // Lấy danh sách toàn bộ sân Pickleball
@@ -39,7 +58,7 @@ export async function listBookings(courtId?: number, bookingDate?: string): Prom
 }
 
 // Gửi request tạo lịch đặt sân mới lên server
-export async function createBooking(input: BookingInput): Promise<{ message: string; booking_id: number; booking: BookingRecord }> {
+export async function createBooking(input: BookingInput): Promise<CreateBookingResponse> {
   const response = await apiClient.post('/bookings', input);
-  return response as unknown as { message: string; booking_id: number; booking: BookingRecord };
+  return response as unknown as CreateBookingResponse;
 }
