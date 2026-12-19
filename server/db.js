@@ -20,16 +20,26 @@ export async function initDatabase() {
     const conn = await pool.getConnection();
     console.log('✅ Kết nối MySQL thành công tới database:', process.env.DB_NAME || 'pickleball_db');
     
-    // Đảm bảo cột phone và google_id tồn tại trong users
-    try {
-      await conn.query('ALTER TABLE users ADD COLUMN phone VARCHAR(20) NULL AFTER email');
-    } catch (err) {
-      // Ignored if column already exists
-    }
-    try {
-      await conn.query('ALTER TABLE users ADD COLUMN google_id VARCHAR(255) NULL AFTER role');
-    } catch (err) {
-      // Ignored if column already exists
+    // Đảm bảo cột phone, google_id và các trường hồ sơ / hạng thành viên / sườn AI tồn tại trong users
+    const extraUserColumns = [
+      'phone VARCHAR(20) NULL AFTER email',
+      'google_id VARCHAR(255) NULL AFTER role',
+      'default_address VARCHAR(255) NULL AFTER google_id',
+      'preferred_district VARCHAR(100) NULL AFTER default_address',
+      "skill_level ENUM('newbie', 'intermediate', 'advanced') DEFAULT 'newbie' AFTER preferred_district",
+      'play_frequency VARCHAR(50) NULL AFTER skill_level',
+      'loyalty_points INT NOT NULL DEFAULT 0 AFTER play_frequency',
+      "membership_tier ENUM('bronze', 'silver', 'gold', 'platinum') DEFAULT 'bronze' AFTER loyalty_points",
+      'potential_score DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER membership_tier',
+      "potential_segment ENUM('new', 'standard', 'high_potential', 'vip_at_risk') DEFAULT 'new' AFTER potential_score",
+      'last_active_at TIMESTAMP NULL AFTER potential_segment',
+    ];
+    for (const colDef of extraUserColumns) {
+      try {
+        await conn.query(`ALTER TABLE users ADD COLUMN ${colDef}`);
+      } catch (err) {
+        // Ignored if column already exists
+      }
     }
 
     // Seed/Update initial users with secure bcrypt hashes

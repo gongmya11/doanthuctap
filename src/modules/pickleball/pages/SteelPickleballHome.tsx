@@ -18,6 +18,10 @@ import {
   Search,
   Filter,
   ChevronDown,
+  User as UserIcon,
+  Award,
+  Package,
+  Calendar,
 } from 'lucide-react';
 
 export const SteelPickleballHome: React.FC = () => {
@@ -177,7 +181,7 @@ export const SteelPickleballHome: React.FC = () => {
 
                     {/* Dropdown Menu */}
                     <div
-                      className={`absolute right-0 top-full pt-2 w-60 z-50 transition-all duration-200 ease-out origin-top-right ${
+                      className={`absolute right-0 top-full pt-2 w-64 z-50 transition-all duration-200 ease-out origin-top-right ${
                         isUserMenuOpen
                           ? 'opacity-100 translate-y-0 pointer-events-auto'
                           : 'opacity-0 -translate-y-1.5 pointer-events-none'
@@ -185,13 +189,68 @@ export const SteelPickleballHome: React.FC = () => {
                     >
                       <div className="bg-white border border-neutral-200 shadow-lg overflow-hidden">
                         <div className="px-4 py-3 border-b border-neutral-100 bg-neutral-50/70">
-                          <p className="font-mono text-xs font-bold text-neutral-900 truncate">
-                            {user.full_name}
-                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-mono text-xs font-bold text-neutral-900 truncate">
+                              {user.full_name}
+                            </p>
+                            {user.membership_tier && (
+                              <span className="font-mono text-[9px] uppercase px-1.5 py-0.5 bg-[#111111] text-white shrink-0">
+                                {user.membership_tier}
+                              </span>
+                            )}
+                          </div>
                           <p className="font-mono text-[10px] text-neutral-500 truncate mt-0.5">
                             {user.email}
                           </p>
                         </div>
+
+                        <div className="py-1 border-b border-neutral-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsUserMenuOpen(false);
+                              navigate('/account?tab=overview');
+                            }}
+                            className="w-full px-4 py-2 text-left font-mono text-[11px] uppercase tracking-wider text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Award className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+                            <span>HẠNG THÀNH VIÊN</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsUserMenuOpen(false);
+                              navigate('/account?tab=orders');
+                            }}
+                            className="w-full px-4 py-2 text-left font-mono text-[11px] uppercase tracking-wider text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Package className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+                            <span>THEO DÕI ĐƠN HÀNG</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsUserMenuOpen(false);
+                              navigate('/account?tab=bookings');
+                            }}
+                            className="w-full px-4 py-2 text-left font-mono text-[11px] uppercase tracking-wider text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Calendar className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+                            <span>LỊCH ĐẶT SÂN</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsUserMenuOpen(false);
+                              navigate('/account?tab=profile');
+                            }}
+                            className="w-full px-4 py-2 text-left font-mono text-[11px] uppercase tracking-wider text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <UserIcon className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+                            <span>THÔNG TIN CÁ NHÂN</span>
+                          </button>
+                        </div>
+
                         <button
                           type="button"
                           onClick={() => {

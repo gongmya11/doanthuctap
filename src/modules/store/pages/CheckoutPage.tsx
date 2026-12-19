@@ -39,7 +39,7 @@ export const CheckoutPage: React.FC = () => {
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(user?.default_address || '');
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'vnpay' | 'cod'>('vietqr');
   const [vnpayResultStatus, setVnpayResultStatus] = useState<'success' | 'failed' | null>(null);
@@ -338,17 +338,25 @@ export const CheckoutPage: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-4 border-t border-neutral-200 font-mono text-xs">
-              <Link
-                to="/"
-                className="px-6 py-3 bg-[#111111] hover:bg-neutral-800 text-white uppercase tracking-wider inline-flex items-center gap-2 transition-all"
-              >
-                <span>[ TIẾP TỤC KHÁM PHÁ ]</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </Link>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-neutral-200 font-mono text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  to="/"
+                  className="px-6 py-3 bg-[#111111] hover:bg-neutral-800 text-white uppercase tracking-wider inline-flex items-center gap-2 transition-all"
+                >
+                  <span>[ TIẾP TỤC KHÁM PHÁ ]</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to="/account?tab=orders"
+                  className="px-5 py-3 border border-neutral-300 hover:border-black uppercase tracking-wider text-neutral-800 inline-flex items-center gap-2 transition-all"
+                >
+                  <span>[ THEO DÕI ĐƠN HÀNG ]</span>
+                </Link>
+              </div>
               <button
                 onClick={() => window.print()}
-                className="px-4 py-3 border border-neutral-300 hover:border-black uppercase tracking-wider text-neutral-800"
+                className="px-4 py-3 border border-neutral-300 hover:border-black uppercase tracking-wider text-neutral-800 cursor-pointer"
               >
                 [ IN HÓA ĐƠN ]
               </button>

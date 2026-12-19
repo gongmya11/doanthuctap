@@ -31,8 +31,17 @@ export interface User {
   id: number;
   full_name: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
   role: 'customer' | 'owner' | 'admin';
+  default_address?: string | null;
+  preferred_district?: string | null;
+  skill_level?: 'newbie' | 'intermediate' | 'advanced';
+  play_frequency?: string | null;
+  loyalty_points?: number;
+  membership_tier?: 'bronze' | 'silver' | 'gold' | 'platinum';
+  potential_score?: number;
+  potential_segment?: 'new' | 'standard' | 'high_potential' | 'vip_at_risk';
+  created_at?: string;
 }
 
 export interface AuthResponse {

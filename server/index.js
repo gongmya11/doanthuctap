@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { pool, initDatabase } from './db.js';
+import { buildAndSyncCustomerInsights } from './services/customerInsights.js';
 
 dotenv.config();
 
@@ -69,7 +70,10 @@ app.post('/api/auth/login', async (req, res) => {
 
     // Truy vấn theo Email hoặc Số điện thoại bằng Parameterized Query chống SQL Injection
     const [users] = await pool.query(
-      'SELECT id, full_name, email, phone, password_hash, role, created_at FROM users WHERE email = ? OR phone = ? LIMIT 1',
+      `SELECT id, full_name, email, phone, password_hash, role,
+              default_address, preferred_district, skill_level, play_frequency,
+              loyalty_points, membership_tier, created_at
+       FROM users WHERE email = ? OR phone = ? LIMIT 1`,
       [loginIdentifier, loginIdentifier]
     );
 
@@ -187,7 +191,10 @@ app.post('/api/auth/google', async (req, res) => {
     }
 
     const [existingUsers] = await pool.query(
-      'SELECT id, full_name, email, phone, role, google_id, created_at FROM users WHERE email = ? OR google_id = ? LIMIT 1',
+      `SELECT id, full_name, email, phone, role, google_id,
+              default_address, preferred_district, skill_level, play_frequency,
+              loyalty_points, membership_tier, created_at
+       FROM users WHERE email = ? OR google_id = ? LIMIT 1`,
       [email, googleId]
     );
 
@@ -207,7 +214,10 @@ app.post('/api/auth/google', async (req, res) => {
       );
 
       const [newUsers] = await pool.query(
-        'SELECT id, full_name, email, phone, role, created_at FROM users WHERE id = ?',
+        `SELECT id, full_name, email, phone, role,
+                default_address, preferred_district, skill_level, play_frequency,
+                loyalty_points, membership_tier, created_at
+         FROM users WHERE id = ?`,
         [result.insertId]
       );
       user = newUsers[0];
@@ -236,7 +246,10 @@ app.post('/api/auth/google', async (req, res) => {
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
   try {
     const [users] = await pool.query(
-      'SELECT id, full_name, email, phone, role, created_at FROM users WHERE id = ?',
+      `SELECT id, full_name, email, phone, role,
+              default_address, preferred_district, skill_level, play_frequency,
+              loyalty_points, membership_tier, potential_score, potential_segment, created_at
+       FROM users WHERE id = ?`,
       [req.user.id]
     );
     if (users.length === 0) {
@@ -245,6 +258,226 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
     res.json(users[0]);
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server' });
+  }
+});
+
+// ==========================================
+// 2B. CUSTOMER ACCOUNT, MEMBERSHIP & ORDER TRACKING APIS
+// ==========================================
+
+// Tổng quan hồ sơ khách hàng, hạng thành viên & sườn dữ liệu AI
+app.get('/api/account/overview', authenticateToken, async (req, res) => {
+  try {
+    const [users] = await pool.query(
+      `SELECT id, full_name, email, phone, role,
+              default_address, preferred_district, skill_level, play_frequency,
+              loyalty_points, membership_tier, potential_score, potential_segment,
+              last_active_at, created_at
+       FROM users WHERE id = ?`,
+      [req.user.id]
+    );
+
+    if (users.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+    }
+
+    const user = users[0];
+    const insights = await buildAndSyncCustomerInsights(pool, user.id, user.email);
+
+    user.loyalty_points = insights.membership.loyalty_points;
+    user.membership_tier = insights.membership.current_tier;
+    user.potential_score = insights.ai_profile.potential_score;
+    user.potential_segment = insights.ai_profile.potential_segment;
+
+    res.json({
+      user,
+      membership: insights.membership,
+      stats: insights.stats,
+      ai_profile: insights.ai_profile,
+    });
+  } catch (error) {
+    console.error('Lỗi account overview:', error);
+    res.status(500).json({ message: 'Không thể tải thông tin tài khoản' });
+  }
+});
+
+// Cập nhật thông tin cá nhân khách hàng
+app.put('/api/account/profile', authenticateToken, async (req, res) => {
+  try {
+    const {
+      full_name,
+      phone,
+      default_address,
+      preferred_district,
+      skill_level,
+      play_frequency,
+    } = req.body;
+
+    const cleanName = (full_name || '').trim();
+    if (cleanName.length < 2) {
+      return res.status(400).json({ message: 'Họ và tên phải có ít nhất 2 ký tự' });
+    }
+
+    const cleanPhone = phone ? String(phone).trim() : null;
+    if (cleanPhone && !/^[0-9+\-\s]{8,20}$/.test(cleanPhone)) {
+      return res.status(400).json({ message: 'Số điện thoại không đúng định dạng' });
+    }
+
+    if (cleanPhone) {
+      const [dup] = await pool.query(
+        'SELECT id FROM users WHERE phone = ? AND id != ? LIMIT 1',
+        [cleanPhone, req.user.id]
+      );
+      if (dup.length > 0) {
+        return res.status(409).json({ message: 'Số điện thoại này đã được tài khoản khác sử dụng' });
+      }
+    }
+
+    const allowedSkills = ['newbie', 'intermediate', 'advanced'];
+    const validSkill = allowedSkills.includes(skill_level) ? skill_level : 'newbie';
+
+    await pool.query(
+      `UPDATE users
+       SET full_name = ?,
+           phone = ?,
+           default_address = ?,
+           preferred_district = ?,
+           skill_level = ?,
+           play_frequency = ?
+       WHERE id = ?`,
+      [
+        cleanName,
+        cleanPhone,
+        default_address ? String(default_address).trim() : null,
+        preferred_district ? String(preferred_district).trim() : null,
+        validSkill,
+        play_frequency ? String(play_frequency).trim() : null,
+        req.user.id,
+      ]
+    );
+
+    const [updatedRows] = await pool.query(
+      `SELECT id, full_name, email, phone, role,
+              default_address, preferred_district, skill_level, play_frequency,
+              loyalty_points, membership_tier, potential_score, potential_segment, created_at
+       FROM users WHERE id = ?`,
+      [req.user.id]
+    );
+
+    res.json({
+      message: 'Đã cập nhật hồ sơ thành công',
+      user: updatedRows[0],
+    });
+  } catch (error) {
+    console.error('Lỗi cập nhật profile:', error);
+    res.status(500).json({ message: 'Không thể cập nhật hồ sơ cá nhân' });
+  }
+});
+
+// Lấy danh sách đơn hàng của tài khoản đang đăng nhập (kèm chi tiết sản phẩm)
+app.get('/api/account/orders', authenticateToken, async (req, res) => {
+  try {
+    const [users] = await pool.query('SELECT email FROM users WHERE id = ?', [req.user.id]);
+    const userEmail = users[0]?.email || req.user.email || '';
+
+    const [orders] = await pool.query(
+      `SELECT *
+       FROM orders
+       WHERE user_id = ? OR (user_id IS NULL AND customer_email IS NOT NULL AND customer_email = ?)
+       ORDER BY created_at DESC`,
+      [req.user.id, userEmail]
+    );
+
+    if (orders.length === 0) {
+      return res.json([]);
+    }
+
+    const orderIds = orders.map((o) => o.id);
+    const [allItems] = await pool.query(
+      'SELECT * FROM order_items WHERE order_id IN (?) ORDER BY id ASC',
+      [orderIds]
+    );
+
+    const itemsByOrderId = {};
+    for (const item of allItems) {
+      if (!itemsByOrderId[item.order_id]) itemsByOrderId[item.order_id] = [];
+      itemsByOrderId[item.order_id].push({
+        ...item,
+        price: Number(item.price),
+        total_price: Number(item.total_price),
+      });
+    }
+
+    const formatted = orders.map((o) => ({
+      ...o,
+      subtotal: Number(o.subtotal),
+      shipping_fee: Number(o.shipping_fee),
+      total_amount: Number(o.total_amount),
+      items: itemsByOrderId[o.id] || [],
+    }));
+
+    res.json(formatted);
+  } catch (error) {
+    console.error('Lỗi lấy danh sách đơn hàng cá nhân:', error);
+    res.status(500).json({ message: 'Không thể tải danh sách đơn hàng' });
+  }
+});
+
+// Khách tự hủy đơn khi đơn còn ở trạng thái pending
+app.patch('/api/account/orders/:code/cancel', authenticateToken, async (req, res) => {
+  try {
+    const { code } = req.params;
+    const [users] = await pool.query('SELECT email FROM users WHERE id = ?', [req.user.id]);
+    const userEmail = users[0]?.email || req.user.email || '';
+
+    const [orders] = await pool.query(
+      `SELECT id, status FROM orders
+       WHERE order_code = ?
+         AND (user_id = ? OR (user_id IS NULL AND customer_email IS NOT NULL AND customer_email = ?))
+       LIMIT 1`,
+      [code, req.user.id, userEmail]
+    );
+
+    if (orders.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy đơn hàng thuộc tài khoản của bạn' });
+    }
+
+    if (orders[0].status !== 'pending') {
+      return res.status(400).json({ message: 'Chỉ có thể hủy đơn hàng đang ở trạng thái chờ xử lý' });
+    }
+
+    await pool.query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [orders[0].id]);
+    await buildAndSyncCustomerInsights(pool, req.user.id, userEmail);
+
+    res.json({ message: `Đã hủy đơn hàng ${code}`, order_code: code, status: 'cancelled' });
+  } catch (error) {
+    console.error('Lỗi hủy đơn hàng:', error);
+    res.status(500).json({ message: 'Không thể hủy đơn hàng lúc này' });
+  }
+});
+
+// Lấy lịch sử đặt sân của tài khoản đang đăng nhập
+app.get('/api/account/bookings', authenticateToken, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT b.id, b.court_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.created_at,
+              c.name AS court_name, c.type AS court_type, c.address AS court_address, c.district AS court_district
+       FROM bookings b
+       LEFT JOIN courts c ON b.court_id = c.id
+       WHERE b.user_id = ?
+       ORDER BY b.booking_date DESC, b.start_time DESC`,
+      [req.user.id]
+    );
+
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        total_price: Number(r.total_price),
+      }))
+    );
+  } catch (error) {
+    console.error('Lỗi lấy lịch đặt sân cá nhân:', error);
+    res.status(500).json({ message: 'Không thể tải lịch đặt sân' });
   }
 });
 
@@ -386,6 +619,10 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [authenticatedUserId, court_id, booking_date, start_time, end_time, total_price || 0, status || 'confirmed']
     );
+
+    try {
+      await buildAndSyncCustomerInsights(pool, authenticatedUserId, req.user.email || '');
+    } catch (e) { /* Non-blocking insight sync */ }
 
     res.status(201).json({
       message: 'Đặt sân thành công!',
@@ -559,12 +796,14 @@ app.post('/api/orders', async (req, res) => {
 
     // Kiểm tra token nếu khách hàng đã đăng nhập
     let userId = null;
+    let userEmailFromToken = null;
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
     if (token) {
       try {
         const decoded = jwt.verify(token, JWT_SECRET);
         userId = decoded.id;
+        userEmailFromToken = decoded.email || null;
       } catch (e) {
         // Token hết hạn hoặc không hợp lệ -> cho phép mua hàng với tư cách khách
       }
@@ -627,6 +866,12 @@ app.post('/api/orders', async (req, res) => {
     }
 
     await connection.commit();
+
+    if (userId) {
+      try {
+        await buildAndSyncCustomerInsights(pool, userId, userEmailFromToken || customer_email || '');
+      } catch (e) { /* Non-blocking insight sync */ }
+    }
 
     // Sinh link VietQR chuẩn nếu chọn thanh toán chuyển khoản
     // Sử dụng thông tin tài khoản ngân hàng mẫu của đồ án

@@ -3,6 +3,7 @@ import { SteelPickleballHome } from '@/modules/pickleball/pages/SteelPickleballH
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
 import { RegisterPage } from '@/modules/auth/pages/RegisterPage';
 import { CheckoutPage } from '@/modules/store/pages/CheckoutPage';
+import { AccountPage } from '@/modules/account/pages/AccountPage';
 
 export const router = createBrowserRouter([
   {
@@ -20,6 +21,14 @@ export const router = createBrowserRouter([
   {
     path: '/cart',
     element: <CheckoutPage />,
+  },
+  {
+    path: '/account',
+    element: <AccountPage />,
+  },
+  {
+    path: '/profile',
+    element: <AccountPage />,
   },
   {
     path: '/login',

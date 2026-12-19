@@ -89,13 +89,12 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                 type="button"
                 disabled={booked}
                 onClick={() => onToggleSlot(slot.start)}
-                className={`p-3 border text-left transition-all relative flex flex-col justify-between cursor-pointer select-none ${
-                  booked
+                className={`p-3 border text-left transition-all relative flex flex-col justify-between cursor-pointer select-none ${booked
                     ? 'bg-neutral-100 border-neutral-200 text-neutral-400 cursor-not-allowed opacity-70'
                     : isSelected
-                    ? 'bg-[#111111] border-[#111111] text-white shadow-xs'
-                    : 'bg-white border-neutral-200 hover:border-black text-neutral-900'
-                }`}
+                      ? 'bg-[#111111] border-[#111111] text-white shadow-xs'
+                      : 'bg-white border-neutral-200 hover:border-black text-neutral-900'
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="font-bold tracking-tight">
@@ -112,24 +111,22 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
                 <div className="mt-2 flex items-center justify-between text-[10px]">
                   <span
-                    className={`font-semibold ${
-                      booked
+                    className={`font-semibold ${booked
                         ? 'text-neutral-400'
                         : isSelected
-                        ? 'text-neutral-200'
-                        : 'text-neutral-600'
-                    }`}
+                          ? 'text-neutral-200'
+                          : 'text-neutral-600'
+                      }`}
                   >
                     {booked ? 'ĐÃ ĐẶT' : isSelected ? 'CHỌN' : 'TRỐNG'}
                   </span>
 
                   {slot.isPeak && !booked && (
                     <span
-                      className={`px-1 rounded text-[9px] font-bold ${
-                        isSelected
+                      className={`px-1 rounded text-[9px] font-bold ${isSelected
                           ? 'bg-neutral-800 text-neutral-200'
                           : 'bg-neutral-100 text-neutral-700'
-                      }`}
+                        }`}
                     >
                       GIỜ VÀNG
                     </span>
