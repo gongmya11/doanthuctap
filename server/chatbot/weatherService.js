@@ -41,28 +41,21 @@ export function addDaysIso(isoDate, days) {
   return dt.toISOString().slice(0, 10);
 }
 
-export async function getHourlyWeather({ date, district }) {
-  const targetDate = date || getTodayVnIso();
-  const coords = HCMC_COORDS[district] || HCMC_COORDS.default;
-  const cacheKey = `${targetDate}_${coords.lat}_${coords.lon}`;
+async function fetchFromOpenMeteo({ targetDate, district, coords }) {
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}` +
+    `&hourly=temperature_2m,precipitation_probability,weathercode` +
+    `&timezone=Asia%2FHo_Chi_Minh&start_date=${targetDate}&end_date=${targetDate}`;
 
-  const cached = weatherCache.get(cacheKey);
-  if (cached && Date.now() - cached.fetchedAt < WEATHER_CACHE_TTL_MS) {
-    return cached.data;
-  }
-
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}` +
-      `&hourly=temperature_2m,precipitation_probability,weathercode` +
-      `&timezone=Asia%2FHo_Chi_Minh&start_date=${targetDate}&end_date=${targetDate}`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'HouseOfSteelPickleball/1.0' },
+    });
     if (!res.ok) {
+      console.warn('Open-Meteo HTTP status:', res.status);
       return null;
     }
 
@@ -89,15 +82,102 @@ export async function getHourlyWeather({ date, district }) {
       };
     }
 
-    const payload = {
-      date: targetDate,
-      district: district || 'TP. HCM',
-      source: 'open-meteo',
-      by_hour: byHour,
-    };
-    weatherCache.set(cacheKey, { fetchedAt: Date.now(), data: payload });
-    return payload;
-  } catch {
+    return Object.keys(byHour).length > 0
+      ? { date: targetDate, district: district || 'TP. HCM', source: 'open-meteo', by_hour: byHour }
+      : null;
+  } catch (err) {
+    console.warn('Open-Meteo error:', err?.message || err);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+async function fetchFromMetNo({ targetDate, district, coords }) {
+  const url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${coords.lat}&lon=${coords.lon}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'HouseOfSteelPickleball/1.0 (https://gongmya.site)' },
+    });
+    if (!res.ok) {
+      console.warn('MET Norway HTTP status:', res.status);
+      return null;
+    }
+    const json = await res.json();
+    const series = json?.properties?.timeseries || [];
+    const byHour = {};
+
+    for (const item of series) {
+      const utcMs = Date.parse(item.time);
+      if (Number.isNaN(utcMs)) continue;
+      const vnIso = new Date(utcMs + 7 * 60 * 60 * 1000).toISOString();
+      if (vnIso.slice(0, 10) !== targetDate) continue;
+
+      const hourKey = `${vnIso.slice(11, 13)}:00`;
+      const temp = Math.round(Number(item?.data?.instant?.details?.air_temperature ?? 30));
+      const precipMm = Number(item?.data?.next_1_hours?.details?.precipitation_amount ?? 0);
+      const symbol = String(item?.data?.next_1_hours?.summary?.symbol_code || '');
+
+      let rainProb = 10;
+      let code = 1;
+      if (symbol.includes('thunder')) {
+        rainProb = 85;
+        code = 95;
+      } else if (symbol.includes('heavyrain') || precipMm >= 2) {
+        rainProb = 80;
+        code = 65;
+      } else if (symbol.includes('rain') || precipMm > 0.1) {
+        rainProb = 60;
+        code = 61;
+      } else if (symbol.includes('cloudy')) {
+        rainProb = 20;
+        code = 3;
+      } else if (symbol.includes('clearsky') || symbol.includes('fair')) {
+        rainProb = 5;
+        code = 0;
+      }
+
+      const desc = describeWeatherCode(code, rainProb);
+      byHour[hourKey] = {
+        temp,
+        rain_prob: rainProb,
+        weather_code: code,
+        icon: desc.icon,
+        label: desc.label,
+        is_rainy: desc.isRainy,
+      };
+    }
+
+    return Object.keys(byHour).length > 0
+      ? { date: targetDate, district: district || 'TP. HCM', source: 'met-norway', by_hour: byHour }
+      : null;
+  } catch (err) {
+    console.warn('MET Norway error:', err?.message || err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function getHourlyWeather({ date, district }) {
+  const targetDate = date || getTodayVnIso();
+  const coords = HCMC_COORDS[district] || HCMC_COORDS.default;
+  const cacheKey = `${targetDate}_${coords.lat}_${coords.lon}`;
+
+  const cached = weatherCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < WEATHER_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const payload =
+    (await fetchFromOpenMeteo({ targetDate, district, coords })) ||
+    (await fetchFromMetNo({ targetDate, district, coords }));
+
+  if (payload) {
+    weatherCache.set(cacheKey, { fetchedAt: Date.now(), data: payload });
+  }
+  return payload;
 }
