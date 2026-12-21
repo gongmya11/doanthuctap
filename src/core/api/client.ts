@@ -1,9 +1,9 @@
 import axios from 'axios';
 
-// Khởi tạo axios instance kết nối tới Backend (Local server hoặc API port 5000)
+// Khởi tạo axios instance kết nối tới Backend (Local server hoặc API cloud)
 export const apiClient = axios.create({
     baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-    timeout: 15000,
+    timeout: 60000, // 60s để chịu được cold-start trên Render Free
     headers: {
         'Content-Type': 'application/json',
     },
