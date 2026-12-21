@@ -50,8 +50,21 @@ export function requireAdmin(req, res, next) {
 // 1. HEALTH CHECK & PUBLIC APIS
 // ==========================================
 
+function getVnpayConfig() {
+  const tmnCode = String(process.env.VNP_TMN_CODE || process.env.VNP_TMNCODE || '').trim();
+  const secretKey = String(process.env.VNP_HASH_SECRET || process.env.VNP_HASHSECRET || '').trim();
+  const vnpUrl = String(process.env.VNP_URL || 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html').trim();
+  const returnUrl = String(process.env.VNP_RETURN_URL || 'http://localhost:5000/api/vnpay/return').trim();
+  return { tmnCode, secretKey, vnpUrl, returnUrl, configured: Boolean(tmnCode && secretKey) };
+}
+
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Pickleball Booking API', timestamp: new Date() });
+  res.json({
+    status: 'ok',
+    service: 'Pickleball Booking API',
+    vnpay_configured: getVnpayConfig().configured,
+    timestamp: new Date(),
+  });
 });
 
 // ==========================================
@@ -944,13 +957,10 @@ function formatVietnamDate(date = new Date()) {
 }
 
 function createVnpayPaymentUrl({ orderCode, totalAmount, ipAddr, orderInfo }) {
-  const tmnCode = process.env.VNP_TMN_CODE || process.env.VNP_TMNCODE;
-  const secretKey = process.env.VNP_HASH_SECRET || process.env.VNP_HASHSECRET;
-  const vnpUrl = process.env.VNP_URL || 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html';
-  const returnUrl = process.env.VNP_RETURN_URL || 'http://localhost:5000/api/vnpay/return';
+  const { tmnCode, secretKey, vnpUrl, returnUrl, configured } = getVnpayConfig();
 
-  if (!tmnCode || !secretKey) {
-    throw new Error('Thiếu cấu hình VNP_TMN_CODE hoặc VNP_HASH_SECRET trong .env');
+  if (!configured) {
+    throw new Error('Thiếu cấu hình VNP_TMN_CODE hoặc VNP_HASH_SECRET trên máy chủ.');
   }
 
   const vnpParams = {
@@ -998,6 +1008,13 @@ app.post('/api/orders', async (req, res) => {
 
     if (!items || items.length === 0) {
       return res.status(400).json({ message: 'Giỏ hàng đang trống. Vui lòng chọn sản phẩm trước khi thanh toán.' });
+    }
+
+    // Kiểm tra cấu hình VNPay TRƯỚC khi ghi đơn vào DB để tránh tạo đơn rác
+    if (payment_method === 'vnpay' && !getVnpayConfig().configured) {
+      return res.status(503).json({
+        message: 'Thanh toán VNPay chưa được cấu hình (thiếu VNP_TMN_CODE hoặc VNP_HASH_SECRET trên server Render).',
+      });
     }
 
     // Kiểm tra token nếu khách hàng đã đăng nhập
@@ -1115,9 +1132,21 @@ app.post('/api/orders', async (req, res) => {
       bank_account: payment_method === 'vietqr' ? bankAccount : null,
     });
   } catch (error) {
-    await connection.rollback();
+    try {
+      await connection.rollback();
+    } catch {
+      // Bỏ qua nếu transaction chưa mở hoặc đã commit
+    }
     console.error('Lỗi tạo đơn hàng:', error);
-    res.status(500).json({ message: 'Không thể tạo đơn hàng. Vui lòng thử lại sau.' });
+    const isEnumError =
+      error?.code === 'WARN_DATA_TRUNCATED' ||
+      error?.code === 'ER_TRUNCATED_WRONG_VALUE' ||
+      String(error?.sqlMessage || '').includes('payment_method');
+    res.status(500).json({
+      message: isEnumError
+        ? 'Cột payment_method trong CSDL chưa hỗ trợ giá trị vnpay. Vui lòng khởi động lại Backend để tự cập nhật.'
+        : 'Không thể tạo đơn hàng. Vui lòng thử lại sau.',
+    });
   } finally {
     connection.release();
   }
@@ -1127,7 +1156,7 @@ app.post('/api/orders', async (req, res) => {
 app.get('/api/vnpay/return', async (req, res) => {
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
   try {
-    const secretKey = process.env.VNP_HASH_SECRET || process.env.VNP_HASHSECRET;
+    const { secretKey } = getVnpayConfig();
     const vnpParams = { ...req.query };
     const secureHash = String(vnpParams.vnp_SecureHash || '');
 
