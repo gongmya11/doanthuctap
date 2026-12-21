@@ -22,6 +22,8 @@ import {
   Award,
   Package,
   Calendar,
+  Menu,
+  X,
 } from 'lucide-react';
 
 export const SteelPickleballHome: React.FC = () => {
@@ -33,6 +35,7 @@ export const SteelPickleballHome: React.FC = () => {
   const [courtFilter, setCourtFilter] = useState<'all' | 'indoor' | 'outdoor'>('all');
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Store state & categorization
   const PRODUCTS_PAGE_SIZE = 9;
@@ -95,25 +98,27 @@ export const SteelPickleballHome: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#fbfbfb] text-[#111111] font-sans selection:bg-[#111111] selection:text-[#fbfbfb]">
+    <div className="min-h-screen overflow-x-clip bg-[#fbfbfb] text-[#111111] font-sans selection:bg-[#111111] selection:text-[#fbfbfb]">
 
-      {/* 1. TOP EDITORIAL NAVBAR (Cảm hứng STEEL Saigon - Đảm bảo KHÔNG BỊ XUỐNG DÒNG) */}
+      {/* 1. TOP EDITORIAL NAVBAR (Responsive từ Mobile đến Desktop) */}
       <nav className="sticky top-0 z-40 bg-[#fbfbfb]/95 backdrop-blur-md border-b border-neutral-200">
-        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="h-20 flex items-center justify-between gap-3 lg:gap-6">
+        <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
 
-            {/* Brand Logo & Editorial Kicker (Giữ cố định trên 1 dòng) */}
-            <Link to="/" className="flex flex-col group shrink-0 whitespace-nowrap">
-              <span className="font-extrabold text-sm sm:text-base tracking-tight uppercase leading-none whitespace-nowrap">
-                HOUSE OF STEEL <span className="font-light text-neutral-400">______</span> PICKLEBALL
+            {/* Brand Logo & Editorial Kicker */}
+            <Link to="/" className="flex flex-col group shrink-0 min-w-0">
+              <span className="font-extrabold text-xs sm:text-sm xl:text-base tracking-tight uppercase leading-none whitespace-nowrap">
+                HOUSE OF STEEL{' '}
+                <span className="hidden md:inline font-light text-neutral-400">____</span>{' '}
+                <span className="hidden sm:inline">PICKLEBALL</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[10px] tracking-widest uppercase text-neutral-500 mt-1 whitespace-nowrap">
-                NỀN TẢNG ĐẶT SÂN · TP. HCM
+                ĐẶT SÂN · TP. HCM
               </span>
             </Link>
 
-            {/* Middle Nav Links: [01] đến [04] (CHỐNG XUỐNG DÒNG TUYỆT ĐỐI) */}
-            <div className="hidden xl:flex items-center gap-6 2xl:gap-8 font-mono text-[11px] 2xl:text-xs tracking-wider uppercase text-neutral-600 shrink-0">
+            {/* Middle Nav Links: [01] đến [04] (Chỉ hiện từ xl trở lên với khoảng cách gọn) */}
+            <div className="hidden xl:flex items-center gap-4 2xl:gap-7 font-mono text-[11px] 2xl:text-xs tracking-wider uppercase text-neutral-600">
               <a
                 href="#courts"
                 onClick={(e) => scrollToSection(e, 'courts')}
@@ -126,14 +131,14 @@ export const SteelPickleballHome: React.FC = () => {
                 onClick={(e) => scrollToSection(e, 'store')}
                 className="whitespace-nowrap hover:text-black transition-colors py-2 cursor-pointer"
               >
-                [02] CỬA HÀNG DỤNG CỤ
+                [02] CỬA HÀNG
               </a>
               <a
                 href="#recovery"
                 onClick={(e) => scrollToSection(e, 'recovery')}
                 className="whitespace-nowrap hover:text-black transition-colors py-2 cursor-pointer"
               >
-                [03] KHU PHỤC HỒI
+                [03] PHỤC HỒI
               </a>
               <a
                 href="#specs"
@@ -144,15 +149,15 @@ export const SteelPickleballHome: React.FC = () => {
               </a>
             </div>
 
-            {/* Right: Auth, Cart & Booking Button (CHỐNG XUỐNG DÒNG) */}
-            <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 whitespace-nowrap">
+            {/* Right: Auth, Cart & Booking Button */}
+            <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 shrink-0">
 
-              {/* Nút Lịch đã đặt nhanh khi đã đăng nhập */}
+              {/* Nút Lịch đã đặt nhanh (chỉ hiện trên màn hình rất rộng 2xl, trên màn nhỏ nằm trong dropdown user) */}
               {isAuthenticated && user && (
                 <button
                   type="button"
                   onClick={() => navigate('/account?tab=bookings')}
-                  className="hidden sm:flex px-3 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 transition-colors cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="hidden 2xl:flex px-3 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 transition-colors cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Calendar className="w-3.5 h-3.5 text-neutral-600" />
                   <span>LỊCH ĐÃ ĐẶT</span>
@@ -162,18 +167,19 @@ export const SteelPickleballHome: React.FC = () => {
               {/* Nút Giỏ hàng Pro Shop */}
               <button
                 onClick={toggleCart}
-                className="px-3 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                aria-label="Mở giỏ hàng"
+                className="px-2.5 sm:px-3 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <ShoppingBag className="w-3.5 h-3.5 text-neutral-600" />
-                <span>GIỎ HÀNG</span>
-                <span className="ml-1 px-1.5 py-0.2 bg-[#111111] text-white text-[10px] font-bold">
+                <ShoppingBag className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+                <span className="hidden sm:inline">GIỎ HÀNG</span>
+                <span className="px-1.5 py-0.2 bg-[#111111] text-white text-[10px] font-bold">
                   {totalItems()}
                 </span>
               </button>
 
               {isAuthenticated && user ? (
-                <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
-                  {/* User Pill with Hover & Click Logout Dropdown */}
+                <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                  {/* User Pill with Hover & Click Dropdown */}
                   <div
                     className="relative group/user shrink-0"
                     onMouseEnter={() => setIsUserMenuOpen(true)}
@@ -182,16 +188,16 @@ export const SteelPickleballHome: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setIsUserMenuOpen((prev) => !prev)}
-                      className="flex items-center gap-2 bg-neutral-100 hover:bg-neutral-200/70 px-3.5 py-1.5 rounded-full border border-neutral-200 hover:border-neutral-400 transition-all cursor-pointer shrink-0"
+                      className="flex items-center gap-1.5 sm:gap-2 bg-neutral-100 hover:bg-neutral-200/70 px-2.5 sm:px-3.5 py-1.5 rounded-full border border-neutral-200 hover:border-neutral-400 transition-all cursor-pointer shrink-0"
                     >
-                      <span className="font-mono text-xs font-bold text-neutral-800 whitespace-nowrap">
+                      <span className="font-mono text-[11px] sm:text-xs font-bold text-neutral-800 max-w-[88px] sm:max-w-[130px] truncate">
                         {user.full_name}
                       </span>
-                      <span className="font-mono text-[9px] uppercase px-1.5 py-0.2 bg-neutral-900 text-neutral-100 rounded shrink-0">
+                      <span className="hidden md:inline font-mono text-[9px] uppercase px-1.5 py-0.2 bg-neutral-900 text-neutral-100 rounded shrink-0">
                         {user.role}
                       </span>
                       <ChevronDown
-                        className={`w-3.5 h-3.5 text-neutral-500 transition-transform duration-200 ${
+                        className={`w-3.5 h-3.5 text-neutral-500 shrink-0 transition-transform duration-200 ${
                           isUserMenuOpen ? 'rotate-180 text-black' : ''
                         }`}
                       />
@@ -287,33 +293,102 @@ export const SteelPickleballHome: React.FC = () => {
                   <a
                     href="#courts"
                     onClick={(e) => scrollToSection(e, 'courts')}
-                    className="px-6 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-3.5 whitespace-nowrap shrink-0 shadow-sm group"
+                    className="hidden sm:inline-flex px-4 lg:px-5 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all cursor-pointer items-center gap-2 whitespace-nowrap shrink-0 shadow-sm group"
                   >
                     <span>ĐẶT SÂN</span>
                     <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </a>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
+                <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                   <button
                     onClick={() => navigate('/login')}
-                    className="px-4 py-2 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-wider text-neutral-800 hover:text-black transition-all cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 sm:px-4 py-2 border border-neutral-300 hover:border-black font-mono text-[11px] sm:text-xs uppercase tracking-wider text-neutral-800 hover:text-black transition-all cursor-pointer whitespace-nowrap shrink-0"
                   >
                     ĐĂNG NHẬP
                   </button>
                   <a
                     href="#courts"
                     onClick={(e) => scrollToSection(e, 'courts')}
-                    className="px-6 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-3.5 whitespace-nowrap shrink-0 shadow-sm group"
+                    className="hidden sm:inline-flex px-4 lg:px-5 py-2.5 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all cursor-pointer items-center gap-2 whitespace-nowrap shrink-0 shadow-sm group"
                   >
                     <span>ĐẶT SÂN</span>
                     <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </a>
                 </div>
               )}
+
+              {/* Mobile / Tablet Hamburger Toggle */}
+              <button
+                type="button"
+                aria-label="Mở menu điều hướng"
+                onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                className="xl:hidden p-2 border border-neutral-300 hover:border-black text-neutral-800 cursor-pointer shrink-0"
+              >
+                {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
             </div>
 
           </div>
+
+          {/* Mobile / Tablet Dropdown Menu */}
+          {isMobileMenuOpen && (
+            <div className="xl:hidden border-t border-neutral-200 py-3 space-y-1 font-mono text-xs uppercase tracking-wider">
+              <a
+                href="#courts"
+                onClick={(e) => {
+                  setIsMobileMenuOpen(false);
+                  scrollToSection(e, 'courts');
+                }}
+                className="block px-2 py-2 text-neutral-700 hover:bg-neutral-100 hover:text-black"
+              >
+                [01] SÂN THI ĐẤU
+              </a>
+              <a
+                href="#store"
+                onClick={(e) => {
+                  setIsMobileMenuOpen(false);
+                  scrollToSection(e, 'store');
+                }}
+                className="block px-2 py-2 text-neutral-700 hover:bg-neutral-100 hover:text-black"
+              >
+                [02] CỬA HÀNG DỤNG CỤ
+              </a>
+              <a
+                href="#recovery"
+                onClick={(e) => {
+                  setIsMobileMenuOpen(false);
+                  scrollToSection(e, 'recovery');
+                }}
+                className="block px-2 py-2 text-neutral-700 hover:bg-neutral-100 hover:text-black"
+              >
+                [03] KHU PHỤC HỒI
+              </a>
+              <a
+                href="#specs"
+                onClick={(e) => {
+                  setIsMobileMenuOpen(false);
+                  scrollToSection(e, 'specs');
+                }}
+                className="block px-2 py-2 text-neutral-700 hover:bg-neutral-100 hover:text-black"
+              >
+                [04] TIÊU CHUẨN
+              </a>
+              {isAuthenticated && user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    navigate('/account?tab=bookings');
+                  }}
+                  className="w-full text-left px-2 py-2 text-neutral-900 font-bold hover:bg-neutral-100 cursor-pointer flex items-center gap-2"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>LỊCH ĐÃ ĐẶT CỦA TÔI</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </nav>
 
