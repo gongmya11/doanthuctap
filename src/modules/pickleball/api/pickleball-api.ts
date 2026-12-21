@@ -62,3 +62,30 @@ export async function createBooking(input: BookingInput): Promise<CreateBookingR
   const response = await apiClient.post('/bookings', input);
   return response as unknown as CreateBookingResponse;
 }
+
+export interface HourlyWeatherItem {
+  temp: number;
+  rain_prob: number;
+  weather_code: number;
+  icon: string;
+  label: string;
+  is_rainy: boolean;
+}
+
+export interface WeatherForecastResponse {
+  date: string;
+  district: string;
+  source: string;
+  by_hour: Record<string, HourlyWeatherItem>;
+}
+
+// Lấy dự báo thời tiết theo từng giờ cho khu vực sân
+export async function getWeatherForecast(
+  date: string,
+  district?: string | null
+): Promise<WeatherForecastResponse> {
+  const params: Record<string, string> = { date };
+  if (district) params.district = district;
+  const response = await apiClient.get('/weather', { params });
+  return response as unknown as WeatherForecastResponse;
+}

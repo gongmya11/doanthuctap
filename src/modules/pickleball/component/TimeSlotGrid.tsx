@@ -1,7 +1,9 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useCourtBookings } from '../hooks/useCourts';
+import { getWeatherForecast } from '../api/pickleball-api';
 import type { Court } from '../types/court';
-import { Clock, Check, Lock, Loader2 } from 'lucide-react';
+import { Clock, Check, Lock, Loader2, CloudRain } from 'lucide-react';
 
 interface TimeSlotGridProps {
   court: Court;
@@ -37,6 +39,14 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
   onToggleSlot,
 }) => {
   const { data: bookings, isLoading } = useCourtBookings(court.id, selectedDate);
+  const { data: weather } = useQuery({
+    queryKey: ['weather', selectedDate, court.district || 'TP. HCM'],
+    queryFn: () => getWeatherForecast(selectedDate, court.district),
+    staleTime: 1000 * 60 * 15,
+    retry: 1,
+  });
+
+  const isOutdoor = court.type.toLowerCase() === 'outdoor';
 
   const isSlotBooked = (start: string, end: string) => {
     if (!bookings || bookings.length === 0) return false;
@@ -93,12 +103,14 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
       {/* 3. Lưới các khung giờ (Grid chuẩn STEEL) */}
       {!isLoading && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-[300px] overflow-y-auto pr-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-[340px] overflow-y-auto pr-1">
           {OPERATING_SLOTS.map((slot) => {
             const booked = isSlotBooked(slot.start, slot.end);
             const past = isSlotPast(slot.start);
             const disabled = booked || past;
             const isSelected = selectedSlots.includes(slot.start);
+            const slotWeather = !past ? weather?.by_hour?.[slot.start] : undefined;
+            const showRainAlert = Boolean(isOutdoor && slotWeather?.is_rainy);
 
             return (
               <button
@@ -106,29 +118,33 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
                 type="button"
                 disabled={disabled}
                 onClick={() => onToggleSlot(slot.start)}
-                className={`p-3 border text-left transition-all relative flex flex-col justify-between select-none ${disabled
+                className={`p-2.5 border text-left transition-all relative flex flex-col justify-between select-none ${disabled
                     ? 'bg-neutral-100 border-neutral-200 text-neutral-400 cursor-not-allowed opacity-70'
                     : isSelected
                       ? 'bg-[#111111] border-[#111111] text-white shadow-xs cursor-pointer'
-                      : 'bg-white border-neutral-200 hover:border-black text-neutral-900 cursor-pointer'
+                      : showRainAlert
+                        ? 'bg-amber-50/60 border-amber-300 hover:border-amber-600 text-neutral-900 cursor-pointer'
+                        : 'bg-white border-neutral-200 hover:border-black text-neutral-900 cursor-pointer'
                   }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold tracking-tight">
-                    {slot.start} — {slot.end}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold tracking-tight text-[11px] whitespace-nowrap">
+                    {slot.start}–{slot.end}
                   </span>
                   {disabled ? (
-                    <Lock className="w-3 h-3 text-neutral-400" />
+                    <Lock className="w-3 h-3 text-neutral-400 shrink-0" />
                   ) : isSelected ? (
-                    <Check className="w-3 h-3 text-white" />
+                    <Check className="w-3 h-3 text-white shrink-0" />
+                  ) : showRainAlert ? (
+                    <CloudRain className="w-3 h-3 text-amber-600 shrink-0" />
                   ) : (
-                    <Clock className="w-3 h-3 text-neutral-400" />
+                    <Clock className="w-3 h-3 text-neutral-400 shrink-0" />
                   )}
                 </div>
 
-                <div className="mt-2 flex items-center justify-between text-[10px]">
+                <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px]">
                   <span
-                    className={`font-semibold ${disabled
+                    className={`font-semibold whitespace-nowrap ${disabled
                         ? 'text-neutral-400'
                         : isSelected
                           ? 'text-neutral-200'
@@ -140,15 +156,36 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
 
                   {slot.isPeak && !disabled && (
                     <span
-                      className={`px-1 rounded text-[9px] font-bold ${isSelected
+                      className={`px-1 rounded text-[9px] font-bold whitespace-nowrap ${isSelected
                           ? 'bg-neutral-800 text-amber-300'
                           : 'bg-amber-50 text-amber-800 border border-amber-200'
                         }`}
                     >
-                      GIỜ VÀNG +20%
+                      +20%
                     </span>
                   )}
                 </div>
+
+                {/* Dự báo thời tiết bên dưới khung giờ (bỏ qua các ca đã qua) */}
+                {!past && slotWeather && (
+                  <div
+                    className={`mt-2 pt-1.5 border-t flex items-center justify-between gap-1 text-[9px] leading-none ${
+                      isSelected
+                        ? 'border-neutral-700 text-neutral-300'
+                        : showRainAlert
+                          ? 'border-amber-200 text-amber-900 font-semibold'
+                          : 'border-neutral-100 text-neutral-500'
+                    }`}
+                    title={`${slotWeather.label} · ${slotWeather.temp}°C · Xác suất mưa ${slotWeather.rain_prob}%`}
+                  >
+                    <span className="whitespace-nowrap">
+                      {slotWeather.icon} {slotWeather.temp}°C
+                    </span>
+                    <span className="whitespace-nowrap">
+                      Mưa {slotWeather.rain_prob}%
+                    </span>
+                  </div>
+                )}
               </button>
             );
           })}
