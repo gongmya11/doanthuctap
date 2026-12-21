@@ -97,5 +97,5 @@ VITE_GOOGLE_CLIENT_ID=1034768357315-8h998kd7to32mqff08ghu4jsehpa2mr7.apps.google
 * [x] Deploy Frontend lên Vercel.
 * [x] Gắn custom domain `gongmya.site` trên Vercel và cấu hình bản ghi `A` trên Nhân Hòa DNS.
 * [x] Thêm `vercel.json` (SPA rewrite chống 404 khi F5 hoặc redirect VNPay) và tăng timeout API lên `60s` chống cold-start Render Free.
-* [ ] **Kiểm tra lại tên biến VNPay trên Render:** Đảm bảo dùng đúng tên `VNP_TMN_CODE` và `VNP_HASH_SECRET` (có dấu `_`).
+* [x] Hỗ trợ cả 2 tên biến VNPay (`VNP_TMN_CODE`/`VNP_TMNCODE` và `VNP_HASH_SECRET`/`VNP_HASHSECRET`) trong `server/index.js`.
 * [ ] **Cập nhật Google Cloud Console OAuth:** Vào *APIs & Services → Credentials → OAuth 2.0 Client ID*, thêm `https://gongmya.site` vào mục **Authorized JavaScript origins** để tính năng đăng nhập bằng Google hoạt động trên tên miền mới.

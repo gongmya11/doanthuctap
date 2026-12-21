@@ -944,9 +944,9 @@ function formatVietnamDate(date = new Date()) {
 }
 
 function createVnpayPaymentUrl({ orderCode, totalAmount, ipAddr, orderInfo }) {
-  const tmnCode = process.env.VNP_TMN_CODE;
-  const secretKey = process.env.VNP_HASH_SECRET;
-  const vnpUrl = process.env.VNP_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+  const tmnCode = process.env.VNP_TMN_CODE || process.env.VNP_TMNCODE;
+  const secretKey = process.env.VNP_HASH_SECRET || process.env.VNP_HASHSECRET;
+  const vnpUrl = process.env.VNP_URL || 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html';
   const returnUrl = process.env.VNP_RETURN_URL || 'http://localhost:5000/api/vnpay/return';
 
   if (!tmnCode || !secretKey) {
@@ -1127,7 +1127,7 @@ app.post('/api/orders', async (req, res) => {
 app.get('/api/vnpay/return', async (req, res) => {
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
   try {
-    const secretKey = process.env.VNP_HASH_SECRET;
+    const secretKey = process.env.VNP_HASH_SECRET || process.env.VNP_HASHSECRET;
     const vnpParams = { ...req.query };
     const secureHash = String(vnpParams.vnp_SecureHash || '');
 
