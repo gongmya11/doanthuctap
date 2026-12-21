@@ -6,6 +6,8 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { pool, initDatabase } from './db.js';
 import { buildAndSyncCustomerInsights } from './services/customerInsights.js';
+import { processChatMessage } from './chatbot/llmService.js';
+import { getHourlyWeather } from './chatbot/weatherService.js';
 
 dotenv.config();
 
@@ -1693,6 +1695,62 @@ app.put('/api/admin/products/:id', authenticateToken, requireAdmin, async (req, 
   } catch (error) {
     console.error('Lỗi admin update product:', error);
     res.status(500).json({ message: 'Không thể cập nhật sản phẩm' });
+  }
+});
+
+// ==========================================
+// 8. WEATHER & AI CHATBOT APIS
+// ==========================================
+
+app.get('/api/weather', async (req, res) => {
+  try {
+    const { date, district } = req.query;
+    const data = await getHourlyWeather({
+      date: date ? String(date).trim() : undefined,
+      district: district ? String(district).trim() : undefined,
+    });
+    if (!data) {
+      return res.status(503).json({ message: 'Không thể lấy dữ liệu thời tiết lúc này' });
+    }
+    res.json(data);
+  } catch (error) {
+    console.error('Lỗi weather API:', error);
+    res.status(500).json({ message: 'Lỗi truy vấn thời tiết' });
+  }
+});
+
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { session_id, message, page_context, history = [] } = req.body || {};
+
+    let isAuthenticated = false;
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (token) {
+      try {
+        jwt.verify(token, JWT_SECRET);
+        isAuthenticated = true;
+      } catch {
+        isAuthenticated = false;
+      }
+    }
+
+    const rawIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '';
+    const clientIp = Array.isArray(rawIp) ? rawIp[0] : String(rawIp).split(',')[0].trim();
+
+    const response = await processChatMessage({
+      sessionId: String(session_id || clientIp || 'anon').slice(0, 100),
+      message: String(message || ''),
+      pageContext: String(page_context || '/').slice(0, 200),
+      history: Array.isArray(history) ? history : [],
+      isAuthenticated,
+      clientIp,
+    });
+
+    res.json(response);
+  } catch (error) {
+    console.error('Lỗi /api/chat:', error);
+    res.status(500).json({ message: 'Trợ lý AI tạm thời bận. Vui lòng thử lại sau.' });
   }
 });
 

@@ -8,6 +8,7 @@ import { useProducts } from '@/modules/store/hooks/useProducts';
 import { ProductCard } from '@/modules/store/component/ProductCard';
 import { CartDrawer } from '@/modules/store/component/CartDrawer';
 import { useCartStore } from '@/modules/store/store/useCartStore';
+import { ChatWidget } from '@/modules/chatbot/component/ChatWidget';
 import {
   ArrowUpRight,
   ArrowUp,
@@ -1112,12 +1113,20 @@ export const SteelPickleballHome: React.FC = () => {
       {/* Cart Sliding Drawer for Pickleball Equipment */}
       <CartDrawer />
 
+      {/* AI Chatbot Assistant */}
+      <ChatWidget
+        onSelectCourt={(courtId) => {
+          const found = courts?.find((c) => c.id === courtId);
+          if (found) setSelectedCourt(found);
+        }}
+      />
+
       {/* Floating Smooth Back to Top Button */}
       {showBackToTop && (
         <button
           onClick={scrollToTop}
           aria-label="Cuộn lên đầu trang"
-          className="fixed bottom-6 right-6 z-40 p-3 bg-[#111111] hover:bg-neutral-800 text-white shadow-xl border border-neutral-700 transition-all duration-300 hover:-translate-y-1 cursor-pointer flex items-center justify-center group"
+          className="fixed bottom-20 right-4 sm:right-6 z-40 p-2.5 bg-white hover:bg-[#111111] text-[#111111] hover:text-white shadow-lg border border-neutral-300 hover:border-[#111111] transition-all duration-300 hover:-translate-y-0.5 cursor-pointer flex items-center justify-center group"
         >
           <ArrowUp className="w-4 h-4 transition-transform group-hover:-translate-y-0.5" />
         </button>
