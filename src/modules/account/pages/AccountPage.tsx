@@ -23,7 +23,6 @@ import {
   Award,
   Calendar,
   CheckCircle2,
-  Cpu,
   MapPin,
   Package,
   Search,
@@ -43,13 +42,6 @@ const TIER_STYLES: Record<MembershipTierKey, { badge: string; accent: string }> 
   platinum: { badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50', accent: 'text-emerald-300' },
 };
 
-const SEGMENT_LABELS: Record<string, { label: string; desc: string }> = {
-  new: { label: 'KHÁCH HÀNG MỚI', desc: 'Chưa phát sinh đủ giao dịch để chấm điểm chuyên sâu' },
-  standard: { label: 'HỘI VIÊN THƯỜNG XUYÊN', desc: 'Tương tác ổn định, có tiềm năng nâng hạng' },
-  high_potential: { label: 'TIỀM NĂNG CAO', desc: 'Tần suất & giá trị chi tiêu cao, ưu tiên chăm sóc VIP' },
-  vip_at_risk: { label: 'CẦN KÍCH HOẠT LẠI', desc: 'Chi tiêu tốt nhưng đã lâu chưa quay lại sân/shop' },
-};
-
 const ORDER_STATUS_BADGE: Record<CustomerOrder['status'], { label: string; cls: string }> = {
   pending: { label: 'CHỜ XỬ LÝ', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   paid: { label: 'ĐÃ THANH TOÁN', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
@@ -62,13 +54,6 @@ const SKILL_LABELS: Record<string, string> = {
   newbie: 'Mới chơi (< 2.5 DUPR)',
   intermediate: 'Trung bình (2.5 – 3.5 DUPR)',
   advanced: 'Nâng cao (3.5+ DUPR)',
-};
-
-const CATEGORY_LABELS: Record<string, string> = {
-  paddles: 'Vợt Pickleball',
-  balls: 'Bóng thi đấu',
-  shoes_bags: 'Giày & Balo',
-  accessories: 'Phụ kiện',
 };
 
 export const AccountPage: React.FC = () => {
@@ -364,7 +349,6 @@ export const AccountPage: React.FC = () => {
   }
 
   const membership = overview?.membership;
-  const aiProfile = overview?.ai_profile;
   const tierStyle = TIER_STYLES[membership?.current_tier || 'bronze'];
 
   return (
@@ -623,67 +607,6 @@ export const AccountPage: React.FC = () => {
                     })}
                   </div>
                 </div>
-
-                {/* Sườn dữ liệu cho Mô hình AI Dự đoán Khách hàng Tiềm năng */}
-                {aiProfile && (
-                  <div className="bg-white border border-neutral-200 p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <Cpu className="w-5 h-5 text-neutral-900" />
-                        <div>
-                          <span className="font-mono text-[10px] uppercase tracking-widest text-neutral-400 block">
-                            [ AI-READY CUSTOMER INSIGHTS · SƯỜN MÔ HÌNH TIỀM NĂNG ]
-                          </span>
-                          <h3 className="text-base font-bold uppercase tracking-tight">
-                            Chỉ số hành vi RFM & Tín hiệu Khách hàng
-                          </h3>
-                        </div>
-                      </div>
-                      <span className="px-3 py-1 bg-neutral-100 border border-neutral-300 font-mono text-[11px] uppercase">
-                        ĐIỂM CƠ SỞ: {aiProfile.potential_score}/100 ·{' '}
-                        {SEGMENT_LABELS[aiProfile.potential_segment]?.label || aiProfile.potential_segment}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-neutral-600">
-                      Hệ thống đang tự động đồng bộ các đặc trưng RFM (Recency - Frequency - Monetary) và sở
-                      thích sân/dụng cụ vào bảng <code className="font-mono">users</code> để sẵn sàng nạp vào
-                      mô hình AI dự đoán mức độ tiềm năng khách hàng ở giai đoạn tiếp theo.
-                    </p>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
-                      <div className="p-3 border border-neutral-200 bg-neutral-50/50">
-                        <span className="text-[10px] text-neutral-400 uppercase block">RECENCY (LẦN CUỐI)</span>
-                        <span className="font-bold text-neutral-900 mt-1 block">
-                          {aiProfile.rfm_features.recency_days !== null
-                            ? `${aiProfile.rfm_features.recency_days} ngày trước`
-                            : 'Chưa có giao dịch'}
-                        </span>
-                      </div>
-                      <div className="p-3 border border-neutral-200 bg-neutral-50/50">
-                        <span className="text-[10px] text-neutral-400 uppercase block">GIÁ TRỊ TB / ĐƠN</span>
-                        <span className="font-bold text-neutral-900 mt-1 block">
-                          {formatCurrency(aiProfile.rfm_features.avg_order_value)}
-                        </span>
-                      </div>
-                      <div className="p-3 border border-neutral-200 bg-neutral-50/50">
-                        <span className="text-[10px] text-neutral-400 uppercase block">NHÓM SP QUAN TÂM</span>
-                        <span className="font-bold text-neutral-900 mt-1 block">
-                          {aiProfile.rfm_features.favorite_category
-                            ? CATEGORY_LABELS[aiProfile.rfm_features.favorite_category] ||
-                              aiProfile.rfm_features.favorite_category
-                            : 'Chưa xác định'}
-                        </span>
-                      </div>
-                      <div className="p-3 border border-neutral-200 bg-neutral-50/50">
-                        <span className="text-[10px] text-neutral-400 uppercase block">LOẠI SÂN ƯA THÍCH</span>
-                        <span className="font-bold text-neutral-900 mt-1 block">
-                          {aiProfile.rfm_features.favorite_court_type || 'Chưa xác định'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 

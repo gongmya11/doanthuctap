@@ -137,7 +137,7 @@ app.post('/api/auth/register', async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const [result] = await pool.query(
-      'INSERT INTO users (full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, "customer")',
+      "INSERT INTO users (full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'customer')",
       [full_name.trim(), email.trim(), phone ? phone.trim() : null, passwordHash]
     );
 
@@ -858,7 +858,7 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
 app.get('/api/products', async (req, res) => {
   try {
     const { category, search, brand } = req.query;
-    let sql = 'SELECT * FROM products WHERE status = "active"';
+    let sql = "SELECT * FROM products WHERE status = 'active'";
     const params = [];
 
     if (category && category !== 'all') {
