@@ -371,20 +371,22 @@ export const CheckoutPage: React.FC = () => {
   // VIEW 2: GIAO DIỆN GIỎ HÀNG & THANH TOÁN (THEGIOIPICKLEBALL STYLE)
   // ==========================================
   return (
-    <div className="min-h-screen bg-[#fcfcfc] text-[#111111] font-sans selection:bg-[#111111] selection:text-white">
+    <div className="min-h-screen overflow-x-clip bg-[#fcfcfc] text-[#111111] font-sans selection:bg-[#111111] selection:text-white">
       
       {/* Top Header */}
       <header className="h-16 w-full border-b border-neutral-200 bg-white sticky top-0 z-30">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between">
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8 h-full flex items-center justify-between gap-2">
           <Link
             to="/#store"
-            className="text-xs uppercase text-neutral-600 hover:text-black flex items-center gap-1.5 transition-colors font-medium"
+            className="text-xs uppercase text-neutral-600 hover:text-black flex items-center gap-1.5 transition-colors font-medium shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>← Quay lại cửa hàng</span>
+            <span className="hidden sm:inline">Quay lại cửa hàng</span>
+            <span className="sm:hidden">Cửa hàng</span>
           </Link>
-          <Link to="/" className="font-extrabold text-sm sm:text-base tracking-tight uppercase">
-            HOUSE OF STEEL <span className="font-light text-neutral-400">______</span> PICKLEBALL
+          <Link to="/" className="font-extrabold text-xs sm:text-base tracking-tight uppercase truncate">
+            HOUSE OF STEEL <span className="hidden sm:inline font-light text-neutral-400">______</span>{' '}
+            <span className="hidden sm:inline">PICKLEBALL</span>
           </Link>
           <span className="text-xs text-neutral-400 hidden sm:inline uppercase">
             GIỎ HÀNG & THANH TOÁN

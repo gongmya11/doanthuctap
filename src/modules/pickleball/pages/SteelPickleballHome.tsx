@@ -207,7 +207,7 @@ export const SteelPickleballHome: React.FC = () => {
 
                     {/* Dropdown Menu */}
                     <div
-                      className={`absolute right-0 top-full pt-2 w-64 z-50 transition-all duration-200 ease-out origin-top-right ${
+                      className={`absolute right-0 top-full pt-2 w-64 max-w-[calc(100vw-1.5rem)] z-50 transition-all duration-200 ease-out origin-top-right ${
                         isUserMenuOpen
                           ? 'opacity-100 translate-y-0 pointer-events-auto'
                           : 'opacity-0 -translate-y-1.5 pointer-events-none'
@@ -422,11 +422,11 @@ export const SteelPickleballHome: React.FC = () => {
                 Đặt sân nhanh chóng với hệ thống khóa giờ tự động, chống xung đột lịch 100%. Mặt sân tiêu chuẩn USAPA từ nhiều quận trên toàn thành phố.
               </p>
             </div>
-            <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0 self-start md:self-auto">
               <a
                 href="#courts"
                 onClick={(e) => scrollToSection(e, 'courts')}
-                className="px-6 py-3 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all inline-flex items-center gap-3.5 cursor-pointer whitespace-nowrap shadow-xs group"
+                className="px-5 sm:px-6 py-3 bg-[#111111] hover:bg-neutral-800 active:bg-black text-white font-mono text-xs uppercase tracking-widest transition-all inline-flex items-center gap-2.5 sm:gap-3.5 cursor-pointer whitespace-nowrap shadow-xs group"
               >
                 <span>[ ĐẶT SÂN ]</span>
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -434,7 +434,7 @@ export const SteelPickleballHome: React.FC = () => {
               <a
                 href="#store"
                 onClick={(e) => scrollToSection(e, 'store')}
-                className="px-5 py-3 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-widest text-neutral-800 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-4 sm:px-5 py-3 border border-neutral-300 hover:border-black font-mono text-xs uppercase tracking-widest text-neutral-800 transition-colors cursor-pointer whitespace-nowrap"
               >
                 [ CỬA HÀNG ]
               </a>
@@ -444,21 +444,21 @@ export const SteelPickleballHome: React.FC = () => {
       </section>
 
       {/* 4. COURTS SHOWCASE SECTION (HOÀN TOÀN BỎ PHẦN TÌM KIẾM THEO YÊU CẦU) */}
-      <section id="courts" className="py-20 sm:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="courts" className="py-12 sm:py-20 lg:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Section Heading & Category Filters (Bỏ tìm kiếm) */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-neutral-200">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pb-6 sm:pb-8 border-b border-neutral-200">
           <div>
-            <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+            <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block">
               DANH MỤC SÂN THI ĐẤU
             </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-neutral-950 mt-1">
+            <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight uppercase text-neutral-950 mt-1">
               KHÔNG GIAN SÂN VÀ BẢNG GIÁ NIÊM YẾT
             </h2>
           </div>
 
           {/* Filter Pills Tối giản */}
-          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider shrink-0 whitespace-nowrap overflow-x-auto">
+          <div className="flex items-center gap-2 font-mono text-[11px] sm:text-xs uppercase tracking-wider shrink-0 whitespace-nowrap overflow-x-auto pb-1 scrollbar-none max-w-full">
             <button
               onClick={() => setCourtFilter('all')}
               className={`px-4 py-2 border transition-all cursor-pointer whitespace-nowrap ${
@@ -570,7 +570,7 @@ export const SteelPickleballHome: React.FC = () => {
                   </div>
 
                   {/* Body Info */}
-                  <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between space-y-6">
+                  <div className="p-5 sm:p-8 flex-1 flex flex-col justify-between space-y-5 sm:space-y-6">
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-[11px] text-neutral-400 uppercase tracking-widest truncate">
@@ -622,8 +622,8 @@ export const SteelPickleballHome: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Pricing & Booking Button (CHỐNG XUỐNG DÒNG) */}
-                    <div className="pt-6 border-t border-neutral-200 flex items-center justify-between gap-4">
+                    {/* Pricing & Booking Button */}
+                    <div className="pt-5 sm:pt-6 border-t border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                       <div className="min-w-0">
                         <span className="font-mono text-[10px] text-neutral-400 uppercase tracking-widest block whitespace-nowrap">
                           GIÁ THAM KHẢO
@@ -636,7 +636,7 @@ export const SteelPickleballHome: React.FC = () => {
                       <button
                         onClick={() => setSelectedCourt(court)}
                         disabled={isMaintenance}
-                        className={`px-5 sm:px-6 py-3 font-mono text-xs uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-2 shrink-0 whitespace-nowrap ${isMaintenance
+                        className={`w-full sm:w-auto justify-center px-5 sm:px-6 py-3 font-mono text-xs uppercase tracking-widest transition-all cursor-pointer inline-flex items-center gap-2 shrink-0 whitespace-nowrap ${isMaintenance
                           ? 'bg-neutral-100 text-neutral-400 border border-neutral-200 cursor-not-allowed'
                           : 'bg-[#111111] hover:bg-neutral-800 text-white shadow-xs hover:shadow'
                           }`}
@@ -657,16 +657,16 @@ export const SteelPickleballHome: React.FC = () => {
       </section>
 
       {/* 5. PRO SHOP / CỬA HÀNG DỤNG CỤ PICKLEBALL (THEGIOIPICKLEBALL MODEL) */}
-      <section id="store" className="py-20 sm:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-neutral-200">
+      <section id="store" className="py-12 sm:py-20 lg:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-neutral-200">
         
         {/* Section Heading */}
-        <div className="pb-8 border-b border-neutral-200">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div className="pb-6 sm:pb-8 border-b border-neutral-200">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
             <div>
-              <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block whitespace-nowrap">
+              <span className="font-mono text-xs uppercase tracking-widest text-neutral-400 block">
                 [ PRO SHOP ] DỤNG CỤ PICKLEBALL CHÍNH HÃNG
               </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-neutral-950 mt-1">
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight uppercase text-neutral-950 mt-1">
                 DANH MỤC THIẾT BỊ VÀ ĐỒ DÙNG THI ĐẤU
               </h2>
               <p className="font-mono text-xs text-neutral-500 mt-1">

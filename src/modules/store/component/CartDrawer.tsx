@@ -49,7 +49,7 @@ export const CartDrawer: React.FC = () => {
         }`}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+      <div className="fixed inset-y-0 right-0 max-w-full flex pl-4 sm:pl-10">
         <div
           className={`w-screen max-w-md bg-white border-l border-neutral-200 flex flex-col shadow-2xl transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             isOpen ? 'translate-x-0' : 'translate-x-full'
@@ -57,7 +57,7 @@ export const CartDrawer: React.FC = () => {
         >
           
           {/* Header */}
-          <div className="px-6 py-5 bg-[#111111] text-white flex items-center justify-between border-b border-neutral-800">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 bg-[#111111] text-white flex items-center justify-between border-b border-neutral-800">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-neutral-400" />
               <span className="font-mono text-xs uppercase tracking-widest font-bold">
@@ -83,7 +83,7 @@ export const CartDrawer: React.FC = () => {
           )}
 
           {/* Body items list */}
-          <div className="flex-1 overflow-y-auto p-6 divide-y divide-neutral-100">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-neutral-100">
             {items.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center font-mono py-16 space-y-3">
                 <ShoppingBag className="w-10 h-10 text-neutral-300 stroke-[1.5]" />
@@ -170,7 +170,7 @@ export const CartDrawer: React.FC = () => {
 
           {/* Footer Checkout */}
           {items.length > 0 && (
-            <div className="p-6 bg-neutral-50 border-t border-neutral-200 font-mono space-y-4">
+            <div className="p-4 sm:p-6 bg-neutral-50 border-t border-neutral-200 font-mono space-y-4">
               <div className="flex items-center justify-between text-xs">
                 <span className="uppercase tracking-widest text-neutral-500">
                   TỔNG CỘNG ({items.reduce((s, i) => s + i.quantity, 0)} MÓN):

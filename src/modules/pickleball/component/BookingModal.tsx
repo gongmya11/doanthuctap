@@ -142,10 +142,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({ court, onClose }) =>
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#111111]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-xl w-full border border-neutral-300 shadow-2xl my-auto">
+    <div className="fixed inset-0 z-50 bg-[#111111]/75 backdrop-blur-xs flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-white max-w-xl w-full border border-neutral-300 shadow-2xl my-auto max-h-[95vh] flex flex-col overflow-hidden">
         {/* 1. Header */}
-        <div className="px-6 py-5 bg-[#111111] text-white flex items-center justify-between border-b border-neutral-800">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-[#111111] text-white flex items-center justify-between border-b border-neutral-800 shrink-0">
           <div>
             <div className="flex items-center gap-2 font-mono text-[10px] tracking-widest uppercase text-neutral-400">
               <span>[ SÂN {String(court.id).padStart(2, '0')} ]</span>
@@ -171,7 +171,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({ court, onClose }) =>
 
         {/* 2. Màn hình xác nhận thành công + QR (nếu có) + nút xem lịch đã đặt */}
         {bookingResult ? (
-          <div className="p-6 space-y-5 font-mono text-xs">
+          <div className="p-4 sm:p-6 space-y-5 font-mono text-xs overflow-y-auto">
             <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2.5">
               <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
@@ -240,7 +240,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({ court, onClose }) =>
           </div>
         ) : (
           /* 3. Form & Slot Grid Content */
-          <form onSubmit={handleSubmit} className="p-6 space-y-5 font-mono text-xs">
+          <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 font-mono text-xs overflow-y-auto">
             {/* Alert Message */}
             {message && (
               <div
@@ -351,7 +351,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({ court, onClose }) =>
               <span className="uppercase tracking-widest text-neutral-500 font-semibold block mb-2">
                 [ PHƯƠNG THỨC THANH TOÁN ]
               </span>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('pay_at_court')}
@@ -428,18 +428,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({ court, onClose }) =>
             </div>
 
             {/* Nút hành động */}
-            <div className="pt-2 flex items-center justify-end gap-3">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 text-xs uppercase tracking-wider text-neutral-600 hover:text-black border border-transparent hover:border-neutral-300 transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 text-xs uppercase tracking-wider text-neutral-600 hover:text-black border border-neutral-300 sm:border-transparent hover:border-neutral-300 transition-colors cursor-pointer"
               >
                 [ HỦY ]
               </button>
               <button
                 type="submit"
                 disabled={createBookingMutation.isPending || selectedSlots.length === 0}
-                className="px-6 py-2.5 bg-[#111111] hover:bg-neutral-800 text-white text-xs uppercase tracking-widest transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                className="w-full sm:w-auto justify-center px-6 py-3 sm:py-2.5 bg-[#111111] hover:bg-neutral-800 text-white text-xs uppercase tracking-widest transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
               >
                 {createBookingMutation.isPending ? (
                   <span>[ ĐANG XÁC THỰC... ]</span>

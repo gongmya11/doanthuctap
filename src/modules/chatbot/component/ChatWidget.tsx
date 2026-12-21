@@ -200,10 +200,10 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ onSelectCourt }) => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
+    <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
       {/* Chat Panel */}
       {isOpen && (
-        <div className="mb-3 w-[calc(100vw-2rem)] sm:w-[410px] h-[560px] max-h-[calc(100vh-7rem)] bg-white border border-neutral-900 shadow-2xl flex flex-col overflow-hidden">
+        <div className="mb-3 w-[calc(100vw-1.5rem)] sm:w-[410px] h-[75vh] sm:h-[560px] max-h-[calc(100vh-6rem)] bg-white border border-neutral-900 shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="px-4 py-3 bg-[#111111] text-white flex items-center justify-between border-b border-neutral-800 shrink-0">
             <div className="flex items-center gap-2.5">
