@@ -22,6 +22,7 @@ import {
   Award,
   Package,
   Calendar,
+  LayoutDashboard,
   Menu,
   X,
 } from 'lucide-react';
@@ -229,6 +230,19 @@ export const SteelPickleballHome: React.FC = () => {
                         </div>
 
                         <div className="py-1 border-b border-neutral-100">
+                          {user.role === 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsUserMenuOpen(false);
+                                navigate('/admin');
+                              }}
+                              className="w-full px-4 py-2 text-left font-mono text-[11px] uppercase tracking-wider text-white bg-[#111111] hover:bg-neutral-800 transition-colors flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                              <span>ADMIN DASHBOARD</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {

@@ -4,6 +4,7 @@ import { LoginPage } from '@/modules/auth/pages/LoginPage';
 import { RegisterPage } from '@/modules/auth/pages/RegisterPage';
 import { CheckoutPage } from '@/modules/store/pages/CheckoutPage';
 import { AccountPage } from '@/modules/account/pages/AccountPage';
+import { AdminDashboardPage } from '@/modules/admin/pages/AdminDashboardPage';
 
 export const router = createBrowserRouter([
   {
@@ -29,6 +30,10 @@ export const router = createBrowserRouter([
   {
     path: '/profile',
     element: <AccountPage />,
+  },
+  {
+    path: '/admin',
+    element: <AdminDashboardPage />,
   },
   {
     path: '/login',

@@ -1216,6 +1216,486 @@ app.get('/api/orders/:code', async (req, res) => {
   }
 });
 
+// ==========================================
+// 7. ADMIN DASHBOARD APIS (Bảo vệ bằng JWT + Role Admin)
+// ==========================================
+
+// Tổng quan doanh thu, thống kê & bảng xếp hạng khách hàng tiềm năng (RFM)
+app.get('/api/admin/overview', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const [orderStatsRows] = await pool.query(`
+      SELECT
+        COUNT(*) AS total_orders,
+        SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END) AS orders_revenue,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_orders,
+        SUM(CASE WHEN status IN ('paid', 'shipping') THEN 1 ELSE 0 END) AS processing_orders,
+        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_orders,
+        SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_orders
+      FROM orders
+    `);
+
+    const [bookingStatsRows] = await pool.query(`
+      SELECT
+        COUNT(*) AS total_bookings,
+        SUM(CASE WHEN status != 'cancelled' THEN total_price ELSE 0 END) AS bookings_revenue,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_bookings,
+        SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_bookings,
+        SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_bookings
+      FROM bookings
+    `);
+
+    const [productCountRows] = await pool.query(`
+      SELECT
+        COUNT(*) AS total_products,
+        SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_products
+      FROM products
+    `);
+
+    const [courtCountRows] = await pool.query(`
+      SELECT
+        COUNT(*) AS total_courts,
+        SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_courts
+      FROM courts
+    `);
+
+    const [usersRows] = await pool.query(`
+      SELECT id, full_name, email, phone, role,
+             preferred_district, skill_level, play_frequency,
+             loyalty_points, membership_tier, potential_score, potential_segment,
+             last_active_at, created_at
+      FROM users
+      WHERE role != 'admin'
+      ORDER BY id ASC
+    `);
+
+    const [ordersAgg] = await pool.query(`
+      SELECT user_id,
+             COUNT(CASE WHEN status != 'cancelled' THEN 1 END) AS valid_orders,
+             COUNT(CASE WHEN status = 'cancelled' THEN 1 END) AS cancelled_orders,
+             COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS orders_spent,
+             MAX(created_at) AS last_order_at
+      FROM orders
+      WHERE user_id IS NOT NULL
+      GROUP BY user_id
+    `);
+
+    const [bookingsAgg] = await pool.query(`
+      SELECT user_id,
+             COUNT(CASE WHEN status != 'cancelled' THEN 1 END) AS valid_bookings,
+             COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_price ELSE 0 END), 0) AS bookings_spent,
+             MAX(created_at) AS last_booking_at
+      FROM bookings
+      WHERE user_id IS NOT NULL
+      GROUP BY user_id
+    `);
+
+    const ordersByUser = new Map(ordersAgg.map((r) => [r.user_id, r]));
+    const bookingsByUser = new Map(bookingsAgg.map((r) => [r.user_id, r]));
+
+    const customerRankings = usersRows
+      .map((u) => {
+        const oa = ordersByUser.get(u.id);
+        const ba = bookingsByUser.get(u.id);
+        const validOrders = Number(oa?.valid_orders || 0);
+        const cancelledOrders = Number(oa?.cancelled_orders || 0);
+        const ordersSpent = Number(oa?.orders_spent || 0);
+        const validBookings = Number(ba?.valid_bookings || 0);
+        const bookingsSpent = Number(ba?.bookings_spent || 0);
+        const totalSpent = ordersSpent + bookingsSpent;
+        const avgOrderValue = validOrders > 0 ? Math.round(ordersSpent / validOrders) : 0;
+
+        const dates = [oa?.last_order_at, ba?.last_booking_at, u.last_active_at]
+          .filter(Boolean)
+          .map((d) => new Date(d).getTime())
+          .filter((ts) => !Number.isNaN(ts));
+        const latestMs = dates.length > 0 ? Math.max(...dates) : null;
+        const recencyDays =
+          latestMs !== null ? Math.max(0, Math.floor((Date.now() - latestMs) / (1000 * 60 * 60 * 24))) : null;
+
+        const totalInteractions = validOrders + validBookings;
+        let potentialScore = 0;
+        if (totalInteractions > 0) {
+          const recencyScore = recencyDays === null ? 0 : recencyDays <= 7 ? 25 : recencyDays <= 30 ? 18 : 8;
+          const frequencyScore = Math.min(35, validOrders * 10 + validBookings * 7);
+          const monetaryScore = Math.min(40, Math.round((totalSpent / 10000000) * 40));
+          potentialScore = Math.min(100, recencyScore + frequencyScore + monetaryScore);
+        }
+
+        let potentialSegment = 'new';
+        if (totalInteractions === 0) {
+          potentialSegment = 'new';
+        } else if (potentialScore >= 70) {
+          potentialSegment = 'high_potential';
+        } else if (recencyDays !== null && recencyDays > 45 && totalSpent >= 2000000) {
+          potentialSegment = 'vip_at_risk';
+        } else {
+          potentialSegment = 'standard';
+        }
+
+        let tier = 'bronze';
+        if (totalSpent >= 15000000) tier = 'platinum';
+        else if (totalSpent >= 7000000) tier = 'gold';
+        else if (totalSpent >= 2000000) tier = 'silver';
+
+        return {
+          id: u.id,
+          full_name: u.full_name,
+          email: u.email,
+          phone: u.phone,
+          preferred_district: u.preferred_district,
+          skill_level: u.skill_level || 'newbie',
+          membership_tier: tier,
+          loyalty_points: Math.floor(totalSpent / 10000),
+          valid_orders: validOrders,
+          cancelled_orders: cancelledOrders,
+          valid_bookings: validBookings,
+          orders_spent: ordersSpent,
+          bookings_spent: bookingsSpent,
+          total_spent: totalSpent,
+          avg_order_value: avgOrderValue,
+          recency_days: recencyDays,
+          potential_score: potentialScore,
+          potential_segment: potentialSegment,
+          created_at: u.created_at,
+        };
+      })
+      .sort((a, b) => b.potential_score - a.potential_score || b.total_spent - a.total_spent);
+
+    const oStats = orderStatsRows[0] || {};
+    const bStats = bookingStatsRows[0] || {};
+    const pStats = productCountRows[0] || {};
+    const cStats = courtCountRows[0] || {};
+
+    const ordersRevenue = Number(oStats.orders_revenue || 0);
+    const bookingsRevenue = Number(bStats.bookings_revenue || 0);
+
+    res.json({
+      revenue: {
+        total: ordersRevenue + bookingsRevenue,
+        orders: ordersRevenue,
+        bookings: bookingsRevenue,
+      },
+      orders: {
+        total: Number(oStats.total_orders || 0),
+        pending: Number(oStats.pending_orders || 0),
+        processing: Number(oStats.processing_orders || 0),
+        completed: Number(oStats.completed_orders || 0),
+        cancelled: Number(oStats.cancelled_orders || 0),
+      },
+      bookings: {
+        total: Number(bStats.total_bookings || 0),
+        pending: Number(bStats.pending_bookings || 0),
+        confirmed: Number(bStats.confirmed_bookings || 0),
+        cancelled: Number(bStats.cancelled_bookings || 0),
+      },
+      catalog: {
+        total_products: Number(pStats.total_products || 0),
+        active_products: Number(pStats.active_products || 0),
+        total_courts: Number(cStats.total_courts || 0),
+        active_courts: Number(cStats.active_courts || 0),
+        total_customers: customerRankings.length,
+        high_potential_customers: customerRankings.filter((c) => c.potential_segment === 'high_potential').length,
+      },
+      customers: customerRankings,
+    });
+  } catch (error) {
+    console.error('Lỗi admin overview:', error);
+    res.status(500).json({ message: 'Không thể tải dữ liệu tổng quan Admin' });
+  }
+});
+
+// Lấy toàn bộ đơn hàng (kèm chi tiết sản phẩm)
+app.get('/api/admin/orders', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { status, search } = req.query;
+    let sql = 'SELECT * FROM orders WHERE 1=1';
+    const params = [];
+
+    if (status && status !== 'all') {
+      sql += ' AND status = ?';
+      params.push(status);
+    }
+
+    if (search && String(search).trim()) {
+      const q = `%${String(search).trim()}%`;
+      sql += ' AND (order_code LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)';
+      params.push(q, q, q);
+    }
+
+    sql += ' ORDER BY created_at DESC';
+    const [orders] = await pool.query(sql, params);
+
+    if (orders.length === 0) {
+      return res.json([]);
+    }
+
+    const orderIds = orders.map((o) => o.id);
+    const [allItems] = await pool.query(
+      'SELECT * FROM order_items WHERE order_id IN (?) ORDER BY id ASC',
+      [orderIds]
+    );
+
+    const itemsMap = {};
+    for (const item of allItems) {
+      if (!itemsMap[item.order_id]) itemsMap[item.order_id] = [];
+      itemsMap[item.order_id].push({
+        ...item,
+        price: Number(item.price),
+        total_price: Number(item.total_price),
+      });
+    }
+
+    res.json(
+      orders.map((o) => ({
+        ...o,
+        subtotal: Number(o.subtotal),
+        shipping_fee: Number(o.shipping_fee),
+        total_amount: Number(o.total_amount),
+        items: itemsMap[o.id] || [],
+      }))
+    );
+  } catch (error) {
+    console.error('Lỗi admin list orders:', error);
+    res.status(500).json({ message: 'Không thể tải danh sách đơn hàng' });
+  }
+});
+
+// Cập nhật trạng thái đơn hàng
+app.patch('/api/admin/orders/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const orderId = Number(req.params.id);
+    const { status } = req.body;
+    const allowed = ['pending', 'paid', 'shipping', 'completed', 'cancelled'];
+
+    if (!orderId || !allowed.includes(status)) {
+      return res.status(400).json({ message: 'Trạng thái đơn hàng không hợp lệ' });
+    }
+
+    const [rows] = await pool.query(
+      'SELECT id, order_code, user_id, customer_email FROM orders WHERE id = ? LIMIT 1',
+      [orderId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
+    }
+
+    await pool.query('UPDATE orders SET status = ? WHERE id = ?', [status, orderId]);
+
+    if (rows[0].user_id) {
+      try {
+        await buildAndSyncCustomerInsights(pool, rows[0].user_id, rows[0].customer_email || '');
+      } catch (e) { /* Non-blocking */ }
+    }
+
+    res.json({
+      message: `Đã cập nhật đơn ${rows[0].order_code} sang trạng thái ${status}`,
+      id: orderId,
+      status,
+    });
+  } catch (error) {
+    console.error('Lỗi admin update order status:', error);
+    res.status(500).json({ message: 'Không thể cập nhật trạng thái đơn hàng' });
+  }
+});
+
+// Lấy toàn bộ lịch đặt sân
+app.get('/api/admin/bookings', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { status, date } = req.query;
+    let sql = `
+      SELECT b.id, b.booking_code, b.user_id, b.court_id,
+             DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
+             b.start_time, b.end_time, b.total_price, b.note,
+             b.payment_method, b.payment_status, b.status, b.created_at,
+             c.name AS court_name, c.type AS court_type, c.district AS court_district,
+             u.full_name AS user_name, u.email AS user_email, u.phone AS user_phone
+      FROM bookings b
+      LEFT JOIN courts c ON b.court_id = c.id
+      LEFT JOIN users u ON b.user_id = u.id
+      WHERE 1=1
+    `;
+    const params = [];
+
+    if (status && status !== 'all') {
+      sql += ' AND b.status = ?';
+      params.push(status);
+    }
+    if (date && String(date).trim()) {
+      sql += ' AND b.booking_date = ?';
+      params.push(String(date).trim());
+    }
+
+    sql += ' ORDER BY b.booking_date DESC, b.start_time DESC';
+    const [rows] = await pool.query(sql, params);
+
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        total_price: Number(r.total_price),
+      }))
+    );
+  } catch (error) {
+    console.error('Lỗi admin list bookings:', error);
+    res.status(500).json({ message: 'Không thể tải danh sách lịch đặt sân' });
+  }
+});
+
+// Cập nhật trạng thái & thanh toán lịch đặt sân
+app.patch('/api/admin/bookings/:id/status', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const bookingId = Number(req.params.id);
+    const { status, payment_status } = req.body;
+    const allowedStatus = ['pending', 'confirmed', 'cancelled'];
+    const allowedPayment = ['unpaid', 'paid'];
+
+    if (!bookingId) {
+      return res.status(400).json({ message: 'Mã lịch đặt sân không hợp lệ' });
+    }
+
+    const [rows] = await pool.query(
+      'SELECT id, user_id, status, payment_status FROM bookings WHERE id = ? LIMIT 1',
+      [bookingId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy lịch đặt sân' });
+    }
+
+    const nextStatus = allowedStatus.includes(status) ? status : rows[0].status;
+    const nextPayment = allowedPayment.includes(payment_status) ? payment_status : rows[0].payment_status;
+
+    await pool.query('UPDATE bookings SET status = ?, payment_status = ? WHERE id = ?', [
+      nextStatus,
+      nextPayment,
+      bookingId,
+    ]);
+
+    if (rows[0].user_id) {
+      try {
+        await buildAndSyncCustomerInsights(pool, rows[0].user_id, '');
+      } catch (e) { /* Non-blocking */ }
+    }
+
+    res.json({
+      message: 'Đã cập nhật lịch đặt sân thành công',
+      id: bookingId,
+      status: nextStatus,
+      payment_status: nextPayment,
+    });
+  } catch (error) {
+    console.error('Lỗi admin update booking:', error);
+    res.status(500).json({ message: 'Không thể cập nhật lịch đặt sân' });
+  }
+});
+
+// Lấy toàn bộ sản phẩm (kể cả đã ẩn) để quản trị
+app.get('/api/admin/products', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM products ORDER BY id DESC');
+    res.json(
+      rows.map((p) => ({
+        ...p,
+        price: Number(p.price),
+        original_price: p.original_price ? Number(p.original_price) : null,
+      }))
+    );
+  } catch (error) {
+    console.error('Lỗi admin list products:', error);
+    res.status(500).json({ message: 'Không thể tải danh sách sản phẩm quản trị' });
+  }
+});
+
+// Thêm sản phẩm mới
+app.post('/api/admin/products', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { name, brand, category, price, original_price, stock, specs, description, image_url, status } = req.body;
+    const cleanName = (name || '').trim();
+    const allowedCats = ['paddles', 'balls', 'shoes_bags', 'bags', 'accessories'];
+
+    if (!cleanName || !allowedCats.includes(category)) {
+      return res.status(400).json({ message: 'Vui lòng nhập tên sản phẩm và danh mục hợp lệ' });
+    }
+
+    const numPrice = Math.max(0, Number(price) || 0);
+    const numOrig = original_price ? Math.max(0, Number(original_price)) : null;
+    const numStock = Math.max(0, parseInt(stock, 10) || 0);
+    const validStatus = status === 'out_of_stock' ? 'out_of_stock' : 'active';
+
+    const [result] = await pool.query(
+      `INSERT INTO products (name, brand, category, price, original_price, stock, description, specs, image_alt, image_url, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        cleanName,
+        (brand || 'PICKLEBALL').trim().toUpperCase(),
+        category,
+        numPrice,
+        numOrig,
+        numStock,
+        description ? String(description).trim() : null,
+        specs ? String(specs).trim() : null,
+        cleanName,
+        image_url ? String(image_url).trim() : null,
+        validStatus,
+      ]
+    );
+
+    res.status(201).json({
+      message: 'Đã thêm sản phẩm mới',
+      id: result.insertId,
+    });
+  } catch (error) {
+    console.error('Lỗi admin create product:', error);
+    res.status(500).json({ message: 'Không thể thêm sản phẩm mới' });
+  }
+});
+
+// Cập nhật sản phẩm (giá, tồn kho, trạng thái ẩn/hiện)
+app.put('/api/admin/products/:id', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const productId = Number(req.params.id);
+    const { name, brand, category, price, original_price, stock, status, image_url } = req.body;
+    const [existing] = await pool.query('SELECT * FROM products WHERE id = ? LIMIT 1', [productId]);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+    }
+
+    const cur = existing[0];
+    const allowedCats = ['paddles', 'balls', 'shoes_bags', 'bags', 'accessories'];
+    const nextCat = allowedCats.includes(category) ? category : cur.category;
+    const nextStatus = status === 'out_of_stock' || status === 'active' ? status : cur.status;
+    const nextPrice = price !== undefined ? Math.max(0, Number(price) || 0) : Number(cur.price);
+    const nextOrig =
+      original_price !== undefined
+        ? original_price === null || original_price === ''
+          ? null
+          : Math.max(0, Number(original_price) || 0)
+        : cur.original_price;
+    const nextStock = stock !== undefined ? Math.max(0, parseInt(stock, 10) || 0) : cur.stock;
+
+    await pool.query(
+      `UPDATE products
+       SET name = ?, brand = ?, category = ?, price = ?, original_price = ?, stock = ?, image_url = ?, status = ?
+       WHERE id = ?`,
+      [
+        name !== undefined ? String(name).trim() || cur.name : cur.name,
+        brand !== undefined ? String(brand).trim().toUpperCase() || cur.brand : cur.brand,
+        nextCat,
+        nextPrice,
+        nextOrig,
+        nextStock,
+        image_url !== undefined ? (String(image_url).trim() || null) : cur.image_url,
+        nextStatus,
+        productId,
+      ]
+    );
+
+    res.json({ message: 'Đã cập nhật sản phẩm', id: productId });
+  } catch (error) {
+    console.error('Lỗi admin update product:', error);
+    res.status(500).json({ message: 'Không thể cập nhật sản phẩm' });
+  }
+});
+
 // Khởi chạy server và kết nối CSDL
 app.listen(PORT, async () => {
   console.log(`🚀 Secure Backend API Server đang chạy tại: http://localhost:${PORT}`);
