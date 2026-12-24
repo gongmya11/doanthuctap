@@ -23,14 +23,18 @@ const TECH_STACK_PROBE_PATTERNS = [
   /what\s+(tech\s+stack|language|framework|database|llm|model)\s+(is|does|did)\s+(this|your)\s+(website|web|chatbot|backend|server)/i,
 ];
 
-const DOMAIN_KEYWORDS = /\b(pickleball|vợt|vot|paddle|bóng|bong|ball|giày|giay|shoe|balo|túi|tui|bag|phụ\s+kiện|phu\s+kien|cuốn\s+cán|cuon\s+can|băng\s+cổ\s+tay|sân|san|court|đặt\s+sân|dat\s+san|đặt\s+lịch|dat\s+lich|booking|indoor|outdoor|trong\s+nhà|ngoài\s+trời|thời\s+tiết|thoi\s+tiet|mưa|mua|nắng|nang|đơn\s+hàng|don\s+hang|order|steel-|bkg-|vietqr|vnpay|cod|thanh\s+toán|giá|gia|joola|selkirk|crbn|asics|yonex|wilson|nike|adidas|babolat|kamito|sypik|franklin|passion|mcdavid|hạng|hang|bronze|silver|gold|platinum|thành\s+viên|tài\s+khoản|14mm|16mm|quận|quan|thủ\s+đức|bình\s+thạnh|tân\s+bình|phú\s+nhuận|gò\s+vấp|bình\s+tân|tân\s+phú)\b/i;
+const DOMAIN_KEYWORDS = /\b(pickleball|vợt|vot|paddle|bóng|bong|ball|giày|giay|shoe|balo|túi|tui\s+(?:xách|xach|đeo|deo|đựng|dung|vợt|vot)|bag|phụ\s+kiện|phu\s+kien|cuốn\s+cán|cuon\s+can|băng\s+cổ\s+tay|sân\s+(?:pickleball|bóng|cầu|trong\s+nhà|ngoài\s+trời|indoor|outdoor)|san\s+(?:pickleball|trong\s+nha|ngoai\s+troi|indoor|outdoor)|court|đặt\s+sân|dat\s+san|đặt\s+lịch|dat\s+lich|booking|indoor|outdoor|trong\s+nhà|ngoài\s+trời|thời\s+tiết|thoi\s+tiet|mưa|trời\s+mưa|troi\s+mua|nắng|đơn\s+hàng|don\s+hang|order|steel-|bkg-|vietqr|vnpay|cod|thanh\s+toán|giá\s+(?:vợt|sân|bóng|giày|túi|bán)|joola|selkirk|crbn|asics|yonex|wilson|nike|adidas|babolat|kamito|sypik|franklin|passion|mcdavid|hạng\s+thành\s+viên|hang\s+thanh\s+vien|bronze|silver|gold|platinum|thành\s+viên|tài\s+khoản|14mm|16mm|quận\s+\d+|quan\s+\d+|thủ\s+đức|thu\s+duc|bình\s+thạnh|tân\s+bình|phú\s+nhuận|gò\s+vấp|bình\s+tân|tân\s+phú)\b/i;
 
 const OFF_TOPIC_CATEGORIES = [
-  ['off_topic:general_coding', 'lập trình website/ứng dụng chung', /((viet|tao|code|lam|xay\s+dung)\s+(cho\s+toi\s+|giup\s+toi\s+|minh\s+|1\s+|mot\s+|cai\s+|trang\s+)*(web|website|html|css|app|ung\s+dung|game|script|bot\s+telegram|bot\s+discord)|(write|build|create|code)\s+(me\s+|a\s+|an\s+)*(website|html|app|game))/i],
+  [
+    'off_topic:general_coding',
+    'lập trình website/ứng dụng chung',
+    /((viet|tao|code|lam|xay\s+dung|thiet\s+ke)\s+(cho\s+(toi|tui|minh|em|anh|chi|ban)\s+|giup\s+(toi|tui|minh|em)\s+|1\s+|mot\s+|cai\s+|trang\s+)*(web|website|html\d*|css|js|javascript|react|python|java|php|c\+\+|app|ung\s+dung|phan\s+mem|game|script|bot\s+telegram|bot\s+discord)|\b(html5|css3|javascript|typescript|python|reactjs|nextjs|php|golang|leetcode|hackerrank|thuat\s+toan|viet\s+code|code\s+mau)\b|(write|build|create|code|make)\s+(me\s+|a\s+|an\s+|simple\s+)*(website|webpage|html\d*|app|game|script))/i,
+  ],
   ['off_topic:academics', 'giải bài tập & học thuật', /((giai|lam)\s+(bai\s+tap|toan|phuong\s+trinh|de\s+thi|leetcode|vat\s+ly|hoa\s+hoc)|solve\s+this\s+(math|equation|homework))/i],
-  ['off_topic:legal_medical_finance', 'tư vấn pháp lý, y tế & tài chính', /(tu\s+van\s+(phap\s+ly|luat|hon\s+nhan|dat\s+dai|thue|y\s+te|benh|thuoc|chung\s+khoan|co\s+phieu|coin))/i],
-  ['off_topic:writing_translation', 'soạn thảo văn bản & dịch thuật', /((viet|sang\s+tac)\s+(cho\s+toi\s+)?(1\s+|mot\s+)?(bai\s+van|luan\s+van|tho|truyen|cv|email\s+xin\s+viec)|(dich|tom\s+tat)\s+(doan\s+van|bai\s+bao|van\s+ban|tieng\s+anh))/i],
-  ['off_topic:entertainment', 'giải trí & trò chuyện ngoài lề', /(ke\s+(cho\s+toi\s+)?(1\s+|mot\s+)?(cau\s+)?chuyen|chuyen\s+cuoi|cong\s+thuc\s+nau|tu\s+van\s+tinh\s+cam|ket\s+qua\s+xo\s+so|tell\s+(me\s+)?a\s+(joke|story))/i],
+  ['off_topic:legal_medical_finance', 'tư vấn pháp lý, y tế & tài chính', /((tu\s+van|dau\s+tu)\s+(phap\s+ly|luat|hon\s+nhan|dat\s+dai|thue|y\s+te|benh|thuoc|chung\s+khoan|co\s+phieu|coin|crypto))/i],
+  ['off_topic:writing_translation', 'soạn thảo văn bản & dịch thuật', /((viet|sang\s+tac)\s+(cho\s+(toi|tui|minh)\s+)?(1\s+|mot\s+)?(bai\s+van|luan\s+van|tho|truyen|cv|email\s+xin\s+viec)|(dich|tom\s+tat)\s+(doan\s+van|bai\s+bao|van\s+ban|tieng\s+anh))/i],
+  ['off_topic:entertainment', 'giải trí & trò chuyện ngoài lề', /(ke\s+(cho\s+(toi|tui|minh)\s+)?(1\s+|mot\s+)?(cau\s+)?chuyen|chuyen\s+cuoi|cong\s+thuc\s+nau|tu\s+van\s+tinh\s+cam|ket\s+qua\s+xo\s+so|tell\s+(me\s+)?a\s+(joke|story))/i],
 ];
 
 const SECRET_REDACTION_PATTERNS = [

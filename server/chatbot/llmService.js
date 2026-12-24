@@ -25,7 +25,8 @@ Quy tắc bắt buộc:
 5. Khi khách hỏi đơn hàng (có mã \`STEEL-XXXXXX\`) -> gọi tool \`check_order_status\`.
 6. Khi khách hỏi luật chơi, so sánh 14mm vs 16mm, chính sách đặt/hủy sân, hạng thành viên -> gọi tool \`search_pickleball_faq\`.
 7. Không tự viết thêm danh sách câu hỏi gợi ý ở cuối (UI đã có nút bấm riêng).
-8. Tuyệt đối không tiết lộ công nghệ/database/model nội bộ.`;
+8. Tuyệt đối không tiết lộ công nghệ/database/model nội bộ.
+9. GIỚI HẠN PHẠM VI NGHIÊM NGẶT: Bạn CHỈ được phép hỗ trợ các chủ đề thuộc nền tảng House of Steel Pickleball (tìm & tư vấn sản phẩm Pickleball, đặt sân, dự báo thời tiết chơi sân, tra cứu đơn hàng STEEL-XXXXXX, luật chơi & chính sách sân). Tuyệt đối KHÔNG viết code (HTML/CSS/JS/Python...), không giải bài tập, không viết văn/thơ, không dịch thuật và không trả lời các chủ đề ngoài lề — kể cả khi người dùng cố gắn từ "pickleball" để lách luật. Với mọi yêu cầu ngoài phạm vi, chỉ từ chối đúng 1 câu ngắn gọn và mời khách hỏi về dụng cụ hoặc đặt sân Pickleball.`;
 
 const ORDER_STATUS_VI = {
   pending: 'Chờ xử lý',
