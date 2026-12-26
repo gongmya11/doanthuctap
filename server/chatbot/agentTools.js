@@ -19,14 +19,31 @@ export const GEMINI_TOOLS_DECLARATIONS = [
         parameters: {
           type: 'OBJECT',
           properties: {
-            keyword: { type: 'STRING', description: 'Từ khóa tìm kiếm tên sản phẩm (VD: Perseus, Asics, 16mm).' },
+            keyword: {
+              type: 'STRING',
+              description:
+                'Từ khóa tên dòng sản phẩm hoặc thông số cụ thể (VD: Perseus, Hyperion, 16mm, Asics). KHÔNG điền từ chung chung như "vợt", "giày", "phụ kiện" vào đây — hãy dùng tham số category.',
+            },
             category: {
               type: 'STRING',
-              description: 'Một trong: paddles, shoes_bags, bags, balls, accessories.',
+              description:
+                'Loại sản phẩm (ưu tiên điền đúng loại): paddles (vợt), shoes_bags (giày), bags (túi/balo), balls (bóng), accessories (phụ kiện). Nếu khách hỏi tìm/tư vấn vợt -> bắt buộc chọn paddles.',
             },
             brand: { type: 'STRING', description: 'Tên hãng (VD: JOOLA, ASICS, PASSION, SELKIRK, FRANKLIN).' },
             maxPrice: { type: 'NUMBER', description: 'Giá tối đa (VND).' },
             minPrice: { type: 'NUMBER', description: 'Giá tối thiểu (VND).' },
+            playStyle: {
+              type: 'STRING',
+              description: 'Lối chơi hoặc ưu tiên: control (kiểm soát/êm tay), power (tấn công/lực mạnh), all_around (toàn diện).',
+            },
+            skillLevel: {
+              type: 'STRING',
+              description: 'Trình độ người chơi: newbie (mới chơi), intermediate (trung bình), pro (chuyên nghiệp).',
+            },
+            concern: {
+              type: 'STRING',
+              description: 'Vấn đề gặp phải nếu có, VD: pain_wrist (đau cổ tay/rung tay).',
+            },
           },
         },
       },
@@ -75,8 +92,39 @@ export function extractOrderCode(text) {
   return m ? m[1].toUpperCase() : null;
 }
 
-export async function searchProductsTool(args = {}) {
-  const { keyword, category, brand, maxPrice, minPrice } = args;
+export async function searchProductsTool(args = {}, userContext = {}) {
+  let { keyword, category, brand, maxPrice, minPrice, playStyle, skillLevel, concern } = args;
+  const effectiveSkill = skillLevel || userContext?.skillLevel || null;
+
+  // Chuẩn hóa keyword chung chung (VD: "vợt", "giày", "phụ kiện") -> tự map sang category và bỏ keyword
+  const kwNorm = stripAccents(String(keyword || '').trim().toLowerCase());
+  const genericKwCategoryMap = {
+    vot: 'paddles',
+    'mat vot': 'paddles',
+    paddle: 'paddles',
+    paddles: 'paddles',
+    giay: 'shoes_bags',
+    shoe: 'shoes_bags',
+    shoes: 'shoes_bags',
+    tui: 'bags',
+    balo: 'bags',
+    bag: 'bags',
+    bong: 'balls',
+    banh: 'balls',
+    ball: 'balls',
+    'phu kien': 'accessories',
+    accessories: 'accessories',
+  };
+  if (kwNorm && genericKwCategoryMap[kwNorm]) {
+    if (!category) category = genericKwCategoryMap[kwNorm];
+    keyword = null;
+  }
+
+  // Nếu khách hỏi theo lối chơi/đau cổ tay/trình độ mà không nêu rõ category -> mặc định tìm vợt (paddles)
+  if (!category && (playStyle || concern || skillLevel)) {
+    category = 'paddles';
+  }
+
   let sql = "SELECT id, name, brand, category, price, original_price, stock, specs, description, image_url, image_alt FROM products WHERE status = 'active'";
   const params = [];
 
@@ -102,15 +150,104 @@ export async function searchProductsTool(args = {}) {
     params.push(kw, kw, kw, kw);
   }
 
-  // Ưu tiên sản phẩm có giá niêm yết lên trước để khách bấm thêm vào giỏ được ngay
-  sql += ' ORDER BY (CASE WHEN price > 0 THEN 0 ELSE 1 END) ASC, price ASC LIMIT 4';
+  // Ưu tiên thứ tự: còn hàng có giá -> đúng thứ tự danh mục (vợt => giày => túi => bóng => phụ kiện) -> giá phù hợp ngân sách
+  sql += ` ORDER BY
+    (CASE WHEN price > 0 AND stock > 0 THEN 0 WHEN price > 0 THEN 1 ELSE 2 END) ASC,
+    FIELD(category, 'paddles', 'shoes_bags', 'bags', 'balls', 'accessories') ASC,
+    ${maxPrice ? 'price DESC' : 'price ASC'}
+    LIMIT 24`;
 
   const [rows] = await pool.query(sql, params);
-  return rows.map((p) => ({
-    ...p,
-    price: Number(p.price),
-    original_price: p.original_price ? Number(p.original_price) : null,
-  }));
+  const categoryPriorityBonus = {
+    paddles: 6,
+    shoes_bags: 3,
+    bags: 1,
+    balls: 0,
+    accessories: category === 'accessories' ? 4 : -6,
+  };
+
+  const scored = rows.map((p) => {
+    const price = Number(p.price);
+    const stock = Number(p.stock) || 0;
+    const textBlob = stripAccents(`${p.name || ''} ${p.specs || ''} ${p.description || ''}`.toLowerCase());
+
+    let score = 78 + (categoryPriorityBonus[p.category] ?? 0);
+    const reasons = [];
+
+    if (price > 0 && stock > 0) {
+      score += 4;
+    } else if (stock <= 0) {
+      score -= 10;
+    }
+
+    if (maxPrice && price > 0 && price <= Number(maxPrice)) {
+      score += price >= Number(maxPrice) * 0.35 ? 6 : 3;
+      reasons.push('Vừa ngân sách');
+    }
+
+    const is16mm = textBlob.includes('16mm') || textBlob.includes('16 mm');
+    const is14mm = textBlob.includes('14mm') || textBlob.includes('14 mm');
+    const prefersControl =
+      playStyle === 'control' ||
+      concern === 'pain_wrist' ||
+      effectiveSkill === 'newbie';
+    const prefersPower = playStyle === 'power' || effectiveSkill === 'pro';
+
+    if (prefersControl) {
+      if (is16mm) {
+        score += 9;
+        reasons.push(concern === 'pain_wrist' ? 'Lõi 16mm giảm rung, đỡ đau cổ tay' : 'Lõi 16mm dễ kiểm soát cho người mới');
+      } else if (is14mm) {
+        score -= 4;
+        reasons.push('Lõi 14mm thiên về lực đánh');
+      }
+    } else if (prefersPower) {
+      if (is14mm) {
+        score += 9;
+        reasons.push('Lõi 14mm trợ lực mạnh, phản xạ nhanh');
+      } else if (is16mm) {
+        score += 3;
+        reasons.push('Lõi 16mm ổn định khi đánh tốc độ cao');
+      }
+    } else if (is16mm) {
+      score += 4;
+      reasons.push('Lõi 16mm cân bằng công thủ');
+    } else if (is14mm) {
+      score += 4;
+      reasons.push('Lõi 14mm linh hoạt, trợ lực tốt');
+    }
+
+    if (brand && String(p.brand || '').toUpperCase() === String(brand).trim().toUpperCase()) {
+      score += 3;
+    }
+
+    if (reasons.length === 0) {
+      if (p.specs) {
+        reasons.push(String(p.specs).slice(0, 65));
+      } else if (stock > 0) {
+        reasons.push('Chính hãng, sẵn hàng giao ngay');
+      }
+    }
+
+    const matchScore = Math.max(72, Math.min(98, score));
+    return {
+      ...p,
+      price,
+      stock,
+      original_price: p.original_price ? Number(p.original_price) : null,
+      match_score: matchScore,
+      reason: reasons.slice(0, 2).join(' · '),
+    };
+  });
+
+  scored.sort((a, b) => {
+    const aBuyable = a.price > 0 && a.stock > 0 ? 1 : 0;
+    const bBuyable = b.price > 0 && b.stock > 0 ? 1 : 0;
+    if (aBuyable !== bBuyable) return bBuyable - aBuyable;
+    return b.match_score - a.match_score;
+  });
+
+  return scored.slice(0, 4);
 }
 
 export async function findCourtsAndWeatherTool(args = {}) {
@@ -196,9 +333,23 @@ export async function findCourtsAndWeatherTool(args = {}) {
   let indoorSuggestion = null;
   if (hasRainyOutdoor) {
     const [indoorRows] = await pool.query(
-      "SELECT id, name, type, price_per_hour, district, address, image_url FROM courts WHERE status = 'active' AND LOWER(type) = 'indoor' ORDER BY id ASC LIMIT 3"
+      "SELECT id, name, type, price_per_hour, district, address, amenities, image_url FROM courts WHERE status = 'active' AND LOWER(type) = 'indoor' ORDER BY id ASC LIMIT 4"
     );
-    indoorSuggestion = indoorRows.find((r) => !bookedIds.has(r.id)) || indoorRows[0] || null;
+    const picked = indoorRows.find((r) => !bookedIds.has(r.id)) || indoorRows[0] || null;
+    if (picked) {
+      let wData = weatherByDistrict[picked.district || 'TP. HCM'];
+      if (!wData) {
+        wData = await getHourlyWeather({ date: targetDate, district: picked.district || 'TP. HCM' });
+      }
+      indoorSuggestion = {
+        ...picked,
+        price_per_hour: Number(picked.price_per_hour),
+        date: targetDate,
+        time_slot: `${startTime} – ${endTimeSql.slice(0, 5)}`,
+        is_available: !bookedIds.has(picked.id),
+        weather: wData?.by_hour?.[startTime] || null,
+      };
+    }
   }
 
   return {
@@ -206,12 +357,7 @@ export async function findCourtsAndWeatherTool(args = {}) {
     start_time: startTime,
     courts: cards,
     has_rainy_outdoor: hasRainyOutdoor,
-    indoor_suggestion: indoorSuggestion
-      ? {
-          ...indoorSuggestion,
-          price_per_hour: Number(indoorSuggestion.price_per_hour),
-        }
-      : null,
+    indoor_suggestion: indoorSuggestion,
   };
 }
 
@@ -256,13 +402,14 @@ export async function checkOrderStatusTool(args = {}) {
 export async function executeToolByName(name, args, ctx) {
   ctx.toolsCalled.push(name);
   if (name === 'search_products') {
-    const products = await searchProductsTool(args);
+    const products = await searchProductsTool(args, ctx.userContext);
     ctx.productCards = products;
     return { count: products.length, products };
   }
   if (name === 'find_courts_and_weather') {
     const result = await findCourtsAndWeatherTool(args);
     ctx.courtCards = result.courts;
+    ctx.indoorSuggestion = result.indoor_suggestion || null;
     return result;
   }
   if (name === 'check_order_status') {
@@ -384,5 +531,50 @@ export function parseNaturalQueryFilters(message) {
   const mmMatch = norm.match(/\b(14mm|16mm|12mm)\b/);
   if (mmMatch) keyword = mmMatch[1];
 
-  return { orderCode, date, startTime, district, courtType, category, brand, maxPrice, keyword };
+  // Play style / Skill level / Wrist concern
+  let playStyle = null;
+  if (
+    norm.includes('kiem soat') ||
+    norm.includes('em tay') ||
+    norm.includes('de danh') ||
+    norm.includes('on dinh')
+  ) {
+    playStyle = 'control';
+  } else if (
+    norm.includes('tan cong') ||
+    norm.includes('luc manh') ||
+    norm.includes('dap bong') ||
+    norm.includes('power')
+  ) {
+    playStyle = 'power';
+  }
+
+  let skillLevel = null;
+  if (norm.includes('moi choi') || norm.includes('nguoi moi') || norm.includes('newbie')) {
+    skillLevel = 'newbie';
+  } else if (norm.includes('trung binh')) {
+    skillLevel = 'intermediate';
+  } else if (norm.includes('chuyen nghiep') || norm.includes('nang cao')) {
+    skillLevel = 'pro';
+  }
+
+  let concern = null;
+  if (norm.includes('dau co tay') || norm.includes('rung tay') || norm.includes('moi tay')) {
+    concern = 'pain_wrist';
+  }
+
+  return {
+    orderCode,
+    date,
+    startTime,
+    district,
+    courtType,
+    category,
+    brand,
+    maxPrice,
+    keyword,
+    playStyle,
+    skillLevel,
+    concern,
+  };
 }

@@ -18,12 +18,12 @@ import { searchFaqDocs, stripAccents } from './knowledgeBase.js';
 const SYSTEM_PROMPT = `Bạn là **Steel AI** — trợ lý chính thức của nền tảng **House of Steel Pickleball** (TP. HCM).
 
 Quy tắc bắt buộc:
-1. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng (tối đa 150 từ), đi thẳng vào trọng tâm.
+1. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng (tối đa 160 từ), đi thẳng vào trọng tâm.
 2. Tuyệt đối KHÔNG tự bịa giá bán, tồn kho, mã đơn hàng, link ảnh hoặc trạng thái sân. Mọi số liệu phải lấy từ kết quả Tool đã gọi.
-3. Khi khách tìm vợt/giày/túi/bóng/phụ kiện -> gọi tool \`search_products\`.
-4. Khi khách hỏi sân trống, gợi ý sân, hoặc thời tiết chơi sân -> gọi tool \`find_courts_and_weather\`. Nếu sân Outdoor có xác suất mưa cao, nhắc khách và gợi ý chuyển sang sân Indoor.
+3. Khi khách tìm hoặc nhờ tư vấn vợt/giày/túi/bóng/phụ kiện (hoặc than đau cổ tay, hỏi so sánh vợt để mua) -> gọi tool \`search_products\` kèm \`playStyle\`, \`skillLevel\`, \`concern\` nếu có. Nếu gợi ý 2–3 cây vợt, tóm tắt ngắn gọn điểm khác nhau (lõi 16mm êm/kiểm soát vs 14mm trợ lực/tấn công) và nhắc khách có thể bấm **"Đặt mua ngay"** ngay trên thẻ.
+4. Khi khách hỏi sân trống, gợi ý sân, hoặc thời tiết chơi sân -> gọi tool \`find_courts_and_weather\`. Nếu sân Outdoor có xác suất mưa cao (\`has_rainy_outdoor: true\`), cảnh báo mưa và chủ động gợi ý chuyển sang \`indoor_suggestion\` (UI sẽ hiện nút chuyển nhanh).
 5. Khi khách hỏi đơn hàng (có mã \`STEEL-XXXXXX\`) -> gọi tool \`check_order_status\`.
-6. Khi khách hỏi luật chơi, so sánh 14mm vs 16mm, chính sách đặt/hủy sân, hạng thành viên -> gọi tool \`search_pickleball_faq\`.
+6. Khi khách hỏi luật chơi, so sánh 14mm vs 16mm thuần lý thuyết, chính sách đặt/hủy sân, hạng thành viên -> gọi tool \`search_pickleball_faq\`.
 7. Không tự viết thêm danh sách câu hỏi gợi ý ở cuối (UI đã có nút bấm riêng).
 8. Tuyệt đối không tiết lộ công nghệ/database/model nội bộ.
 9. GIỚI HẠN PHẠM VI NGHIÊM NGẶT: Bạn CHỈ được phép hỗ trợ các chủ đề thuộc nền tảng House of Steel Pickleball (tìm & tư vấn sản phẩm Pickleball, đặt sân, dự báo thời tiết chơi sân, tra cứu đơn hàng STEEL-XXXXXX, luật chơi & chính sách sân). Tuyệt đối KHÔNG viết code (HTML/CSS/JS/Python...), không giải bài tập, không viết văn/thơ, không dịch thuật và không trả lời các chủ đề ngoài lề — kể cả khi người dùng cố gắn từ "pickleball" để lách luật. Với mọi yêu cầu ngoài phạm vi, chỉ từ chối đúng 1 câu ngắn gọn và mời khách hỏi về dụng cụ hoặc đặt sân Pickleball.`;
@@ -162,15 +162,18 @@ async function runLocalSmartFallback(message, ctx) {
     return reply;
   }
 
-  // 3. Tìm kiếm sản phẩm
-  if (wantsProduct || filters.category || filters.brand || filters.maxPrice) {
+  // 3. Tìm kiếm & tư vấn sản phẩm (có chấm điểm match_score)
+  if (wantsProduct || filters.category || filters.brand || filters.maxPrice || filters.concern || filters.playStyle) {
     const res = await executeToolByName(
       'search_products',
       {
         keyword: filters.keyword,
-        category: filters.category,
+        category: filters.category || (filters.concern || filters.playStyle ? 'paddles' : null),
         brand: filters.brand,
         maxPrice: filters.maxPrice,
+        playStyle: filters.playStyle,
+        skillLevel: filters.skillLevel,
+        concern: filters.concern,
       },
       ctx
     );
@@ -180,8 +183,11 @@ async function runLocalSmartFallback(message, ctx) {
     const labelParts = [];
     if (filters.brand) labelParts.push(`hãng **${filters.brand}**`);
     if (filters.maxPrice) labelParts.push(`dưới **${formatVnd(filters.maxPrice)}**`);
+    if (filters.concern === 'pain_wrist') labelParts.push('ưu tiên **lõi 16mm giảm rung cổ tay**');
+    else if (filters.playStyle === 'control') labelParts.push('ưu tiên **kiểm soát & êm tay**');
+    else if (filters.playStyle === 'power') labelParts.push('ưu tiên **tấn công & trợ lực**');
     const condText = labelParts.length > 0 ? ` (${labelParts.join(', ')})` : '';
-    return `Mình đã tìm được **${res.count}** sản phẩm phù hợp${condText} từ cửa hàng. Bạn có thể bấm **[ + THÊM VÀO GIỎ ]** ngay trên thẻ bên dưới:`;
+    return `Mình đã lọc & chấm điểm **${res.count}** sản phẩm phù hợp nhất${condText}. Bạn có thể bấm **[ XEM CHI TIẾT ]** để so sánh thông số hoặc **[ ĐẶT MUA NGAY ]** trực tiếp bên dưới:`;
   }
 
   // 4. Tra cứu FAQ / luật chơi
@@ -213,10 +219,14 @@ async function callGeminiWithTools({ message, history, pageContext, ctx }) {
   }
   contents.push({ role: 'user', parts: [{ text: message }] });
 
+  const skillNote = ctx.userContext?.skillLevel
+    ? ` Trình độ tài khoản hiện tại: ${ctx.userContext.skillLevel}.`
+    : '';
+
   const systemInstruction = {
     parts: [
       {
-        text: `${SYSTEM_PROMPT}\n\nNgữ cảnh trang người dùng đang xem: ${pageContext || '/'}. Hôm nay (UTC+7): ${new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)}.`,
+        text: `${SYSTEM_PROMPT}\n\nNgữ cảnh trang người dùng đang xem: ${pageContext || '/'}. Hôm nay (UTC+7): ${new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)}.${skillNote}`,
       },
     ],
   };
@@ -282,6 +292,7 @@ export async function processChatMessage({
   pageContext = '/',
   history = [],
   isAuthenticated = false,
+  userContext = {},
   clientIp = '',
 }) {
   const startedAt = Date.now();
@@ -299,6 +310,7 @@ export async function processChatMessage({
       tools_called: [],
       product_cards: [],
       court_cards: [],
+      indoor_suggestion: null,
       order_card: null,
       suggested_prompts: [
         'Tìm vợt JOOLA dưới 5 triệu',
@@ -323,6 +335,7 @@ export async function processChatMessage({
       tools_called: [],
       product_cards: [],
       court_cards: [],
+      indoor_suggestion: null,
       order_card: null,
       suggested_prompts: route.suggestedPrompts || [],
       latency_ms: Date.now() - startedAt,
@@ -348,7 +361,9 @@ export async function processChatMessage({
     toolsCalled: [],
     productCards: [],
     courtCards: [],
+    indoorSuggestion: null,
     orderCard: null,
+    userContext,
   };
 
   let answer = '';
@@ -371,6 +386,7 @@ export async function processChatMessage({
     tools_called: ctx.toolsCalled,
     product_cards: ctx.productCards,
     court_cards: ctx.courtCards,
+    indoor_suggestion: ctx.indoorSuggestion,
     order_card: ctx.orderCard,
     suggested_prompts: buildSuggestedPrompts(ctx),
     latency_ms: Date.now() - startedAt,

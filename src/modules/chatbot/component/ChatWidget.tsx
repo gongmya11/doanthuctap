@@ -2,10 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useCartStore } from '@/modules/store/store/useCartStore';
 import type { Product } from '@/modules/store/types/product';
 import { sendChatMessageApi } from '../api/chatbot-api';
-import type { ChatCourtCard, ChatMessage } from '../types/chatbot';
+import type { ChatCourtCard, ChatMessage, ChatOrderSuccessData, ChatProductCard } from '../types/chatbot';
+import { ChatOrderForm } from './ChatOrderForm';
+import { ChatOrderSuccess } from './ChatOrderSuccess';
 import {
   Bot,
   Calendar,
+  ChevronDown,
+  ChevronUp,
+  CloudRain,
   MapPin,
   MessageSquare,
   Package,
@@ -101,6 +106,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ onSelectCourt }) => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([createWelcomeMessage()]);
+  const [expandedProductIds, setExpandedProductIds] = useState<Record<number, boolean>>({});
   const endRef = useRef<HTMLDivElement | null>(null);
   const addItem = useCartStore((state) => state.addItem);
 
@@ -192,6 +198,53 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ onSelectCourt }) => {
     addItem(p);
   };
 
+  const handleToggleProductDetail = (productId: number) => {
+    setExpandedProductIds((prev) => ({ ...prev, [productId]: !prev[productId] }));
+  };
+
+  const handleQuickOrderProduct = (p: ChatProductCard) => {
+    if (p.price <= 0 || (p.stock !== undefined && p.stock <= 0)) return;
+    const formMsg: ChatMessage = {
+      message_id: `order_form_${p.id}_${Date.now()}`,
+      role: 'assistant',
+      content: `Vui lòng kiểm tra thông tin nhận hàng để đặt nhanh **${p.name}**:`,
+      provider_used: 'ui_action',
+      guardrail_status: 'pass',
+      cache_status: 'bypass',
+      tools_called: [],
+      product_cards: [],
+      court_cards: [],
+      indoor_suggestion: null,
+      order_card: null,
+      order_form_product: p,
+      suggested_prompts: [],
+      latency_ms: 0,
+      timestamp: Date.now(),
+    };
+    setMessages((prev) => [...prev, formMsg]);
+  };
+
+  const handleQuickOrderSuccess = (data: ChatOrderSuccessData) => {
+    const successMsg: ChatMessage = {
+      message_id: `order_success_${data.order_code}_${Date.now()}`,
+      role: 'assistant',
+      content: `Đơn hàng **#${data.order_code}** đã được ghi nhận thành công.`,
+      provider_used: 'ui_action',
+      guardrail_status: 'pass',
+      cache_status: 'bypass',
+      tools_called: [],
+      product_cards: [],
+      court_cards: [],
+      indoor_suggestion: null,
+      order_card: null,
+      order_success: data,
+      suggested_prompts: ['Gợi ý sân Indoor Quận 7 tối nay', 'Tìm phụ kiện cuốn cán vợt'],
+      latency_ms: 0,
+      timestamp: Date.now(),
+    };
+    setMessages((prev) => [...prev, successMsg]);
+  };
+
   const handleBookCourtCard = (c: ChatCourtCard) => {
     if (onSelectCourt) {
       onSelectCourt(c.id);
@@ -264,46 +317,113 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ onSelectCourt }) => {
                   {/* Trusted Product Cards */}
                   {!isUser && msg.product_cards && msg.product_cards.length > 0 && (
                     <div className="mt-2 w-full space-y-2">
-                      {msg.product_cards.map((p) => (
-                        <div
-                          key={p.id}
-                          className="bg-white border border-neutral-200 p-2.5 flex items-center gap-2.5 hover:border-black transition-colors"
-                        >
-                          {p.image_url ? (
-                            <img
-                              src={p.image_url}
-                              alt={p.name}
-                              className="w-14 h-14 object-contain border border-neutral-100 bg-white shrink-0"
-                            />
-                          ) : (
-                            <div className="w-14 h-14 bg-neutral-100 border border-neutral-200 flex items-center justify-center shrink-0">
-                              <ShoppingBag className="w-4 h-4 text-neutral-400" />
+                      {msg.product_cards.map((p) => {
+                        const isExpanded = !!expandedProductIds[p.id];
+                        const isOutOfStock = p.stock !== undefined && p.stock <= 0;
+                        const canBuy = p.price > 0 && !isOutOfStock;
+
+                        return (
+                          <div
+                            key={p.id}
+                            className="bg-white border border-neutral-200 p-2.5 space-y-2 hover:border-black transition-colors"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              {p.image_url ? (
+                                <img
+                                  src={p.image_url}
+                                  alt={p.name}
+                                  className="w-14 h-14 object-contain border border-neutral-100 bg-white shrink-0"
+                                />
+                              ) : (
+                                <div className="w-14 h-14 bg-neutral-100 border border-neutral-200 flex items-center justify-center shrink-0">
+                                  <ShoppingBag className="w-4 h-4 text-neutral-400" />
+                                </div>
+                              )}
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="font-mono text-[9px] uppercase text-neutral-400 truncate">
+                                    {p.brand}
+                                  </span>
+                                  {typeof p.match_score === 'number' && (
+                                    <span className="px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[9px] font-bold shrink-0">
+                                      {p.match_score}% PHÙ HỢP
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] font-bold text-neutral-900 line-clamp-2 leading-snug mt-0.5">
+                                  {p.name}
+                                </p>
+                                {p.reason && (
+                                  <p className="text-[10px] text-neutral-600 mt-0.5 leading-snug">
+                                    {p.reason}
+                                  </p>
+                                )}
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                  <span className="font-mono text-[11px] font-bold text-neutral-950">
+                                    {p.price > 0 ? formatCurrency(p.price) : 'Liên hệ'}
+                                  </span>
+                                  {isOutOfStock && (
+                                    <span className="font-mono text-[9px] uppercase text-rose-600 font-bold">
+                                      Hết hàng
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                          )}
-                          <div className="flex-1 min-w-0">
-                            <span className="font-mono text-[9px] uppercase text-neutral-400 block">
-                              {p.brand}
-                            </span>
-                            <p className="text-[11px] font-bold text-neutral-900 line-clamp-2 leading-snug">
-                              {p.name}
-                            </p>
-                            <div className="mt-1.5 flex items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] font-bold text-neutral-950">
-                                {p.price > 0 ? formatCurrency(p.price) : 'Liên hệ'}
-                              </span>
-                              {p.price > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddProduct(p)}
-                                  className="px-2 py-1 bg-[#111111] hover:bg-neutral-800 text-white font-mono text-[9px] uppercase tracking-wider cursor-pointer shrink-0"
-                                >
-                                  + THÊM GIỎ
-                                </button>
+
+                            {isExpanded && (
+                              <div className="pt-1.5 border-t border-neutral-100 text-[10px] text-neutral-700 space-y-1">
+                                {p.specs && (
+                                  <p>
+                                    <span className="font-mono font-bold text-neutral-900">Thông số:</span>{' '}
+                                    {p.specs}
+                                  </p>
+                                )}
+                                {p.description && <p className="text-neutral-600">{p.description}</p>}
+                                {typeof p.stock === 'number' && (
+                                  <p className="font-mono text-[9px] text-neutral-500">
+                                    Tồn kho hiện tại: {p.stock} sản phẩm
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="pt-1.5 border-t border-neutral-100 flex items-center justify-between gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleProductDetail(p.id)}
+                                className="px-2 py-1 border border-neutral-300 hover:border-black text-neutral-700 font-mono text-[9px] uppercase cursor-pointer inline-flex items-center gap-0.5"
+                              >
+                                <span>{isExpanded ? 'Thu gọn' : 'Xem chi tiết'}</span>
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+
+                              {canBuy && (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddProduct(p)}
+                                    className="px-2 py-1 border border-[#111111] text-[#111111] hover:bg-neutral-100 font-mono text-[9px] uppercase tracking-wider cursor-pointer shrink-0"
+                                  >
+                                    + GIỎ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleQuickOrderProduct(p)}
+                                    className="px-2 py-1 bg-[#111111] hover:bg-neutral-800 text-white font-mono text-[9px] uppercase tracking-wider cursor-pointer shrink-0"
+                                  >
+                                    ĐẶT MUA NGAY
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -373,6 +493,49 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ onSelectCourt }) => {
                         </div>
                       ))}
                     </div>
+                  )}
+
+                  {/* Rainy Outdoor -> 1-Click Indoor Switch Suggestion */}
+                  {!isUser &&
+                    msg.indoor_suggestion &&
+                    msg.court_cards?.some(
+                      (c) => String(c.type).toLowerCase() === 'outdoor' && c.weather?.is_rainy
+                    ) && (
+                      <div className="mt-2 w-full bg-amber-50 border border-amber-300 p-2.5 space-y-1.5">
+                        <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-amber-950 uppercase">
+                          <CloudRain className="w-3.5 h-3.5 shrink-0" />
+                          <span>Thời tiết xấu · Gợi ý đổi sân Indoor</span>
+                        </div>
+                        <p className="text-[11px] text-amber-900">
+                          <strong>{msg.indoor_suggestion.name}</strong> ({msg.indoor_suggestion.district || 'TP. HCM'}) ·{' '}
+                          {formatCurrency(msg.indoor_suggestion.price_per_hour)}/h
+                        </p>
+                        {onSelectCourt && (
+                          <button
+                            type="button"
+                            onClick={() => handleBookCourtCard(msg.indoor_suggestion!)}
+                            className="w-full py-1.5 bg-[#111111] hover:bg-neutral-800 text-white font-mono text-[10px] uppercase tracking-wider cursor-pointer"
+                          >
+                            CHUYỂN SANG SÂN INDOOR NÀY
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                  {/* Embedded Quick Order Form */}
+                  {!isUser && msg.order_form_product && (
+                    <ChatOrderForm
+                      product={msg.order_form_product}
+                      onSuccess={handleQuickOrderSuccess}
+                    />
+                  )}
+
+                  {/* Order Success Card */}
+                  {!isUser && msg.order_success && (
+                    <ChatOrderSuccess
+                      order={msg.order_success}
+                      onNavigate={() => setIsOpen(false)}
+                    />
                   )}
 
                   {/* Trusted Order Card */}

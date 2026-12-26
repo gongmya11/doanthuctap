@@ -1008,6 +1008,11 @@ app.post('/api/orders', async (req, res) => {
       return res.status(400).json({ message: 'Vui lòng điền đầy đủ Họ tên, Số điện thoại và Địa chỉ giao hàng.' });
     }
 
+    const cleanPhone = String(customer_phone).replace(/\s+/g, '').trim();
+    if (!/^0\d{9}$/.test(cleanPhone)) {
+      return res.status(400).json({ message: 'Số điện thoại không hợp lệ (cần đúng 10 chữ số, bắt đầu bằng 0).' });
+    }
+
     if (!items || items.length === 0) {
       return res.status(400).json({ message: 'Giỏ hàng đang trống. Vui lòng chọn sản phẩm trước khi thanh toán.' });
     }
@@ -1034,33 +1039,74 @@ app.post('/api/orders', async (req, res) => {
       }
     }
 
-    // Tính toán tổng tiền an toàn trên máy chủ
+    // Bắt đầu transaction để khóa dòng tồn kho (FOR UPDATE), kiểm tra giá gốc từ DB và trừ kho an toàn
+    await connection.beginTransaction();
+
     let subtotal = 0;
     const orderItemsToInsert = [];
 
     for (const item of items) {
-      const qty = Math.max(1, parseInt(item.quantity) || 1);
-      const price = Number(item.price) || 0;
-      const lineTotal = price * qty;
-      subtotal += lineTotal;
+      const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+      const productId = Number(item.product_id || item.product?.id) || null;
 
-      orderItemsToInsert.push({
-        product_id: item.product_id || item.product?.id || null,
-        product_name: item.product_name || item.product?.name || 'Sản phẩm Pickleball',
-        quantity: qty,
-        price: price,
-        total_price: lineTotal,
-        image_url: item.image_url || item.product?.image_url || null,
-      });
+      if (productId) {
+        const [prodRows] = await connection.query(
+          'SELECT id, name, price, stock, image_url FROM products WHERE id = ? FOR UPDATE',
+          [productId]
+        );
+        if (prodRows.length === 0) {
+          await connection.rollback();
+          return res.status(404).json({ message: `Không tìm thấy sản phẩm #${productId}.` });
+        }
+
+        const prod = prodRows[0];
+        const dbPrice = Number(prod.price) || 0;
+        const dbStock = Number(prod.stock) || 0;
+
+        if (dbPrice <= 0) {
+          await connection.rollback();
+          return res.status(400).json({
+            message: `Sản phẩm "${prod.name}" là hàng liên hệ, chưa hỗ trợ đặt mua trực tuyến.`,
+          });
+        }
+        if (dbStock < qty) {
+          await connection.rollback();
+          return res.status(400).json({
+            message: `Sản phẩm "${prod.name}" chỉ còn ${dbStock} sản phẩm trong kho.`,
+          });
+        }
+
+        await connection.query('UPDATE products SET stock = stock - ? WHERE id = ?', [qty, productId]);
+
+        const lineTotal = dbPrice * qty;
+        subtotal += lineTotal;
+        orderItemsToInsert.push({
+          product_id: prod.id,
+          product_name: prod.name,
+          quantity: qty,
+          price: dbPrice,
+          total_price: lineTotal,
+          image_url: prod.image_url || item.image_url || item.product?.image_url || null,
+        });
+      } else {
+        const price = Number(item.price) || 0;
+        const lineTotal = price * qty;
+        subtotal += lineTotal;
+        orderItemsToInsert.push({
+          product_id: null,
+          product_name: item.product_name || item.product?.name || 'Sản phẩm Pickleball',
+          quantity: qty,
+          price,
+          total_price: lineTotal,
+          image_url: item.image_url || item.product?.image_url || null,
+        });
+      }
     }
 
     const shipFee = Number(shipping_fee) || 0;
     const discountAmt = Math.max(0, Number(discount_amount) || 0);
     const totalAmount = Math.max(0, subtotal - discountAmt + shipFee);
     const orderCode = `STEEL-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    // Bắt đầu transaction
-    await connection.beginTransaction();
 
     const [orderResult] = await connection.query(`
       INSERT INTO orders (
@@ -1071,7 +1117,7 @@ app.post('/api/orders', async (req, res) => {
       orderCode,
       userId,
       customer_name.trim(),
-      customer_phone.trim(),
+      cleanPhone,
       customer_email ? customer_email.trim() : null,
       shipping_address.trim(),
       note ? note.trim() : null,
@@ -1724,12 +1770,19 @@ app.post('/api/chat', async (req, res) => {
     const { session_id, message, page_context, history = [] } = req.body || {};
 
     let isAuthenticated = false;
+    let userContext = {};
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
     if (token) {
       try {
-        jwt.verify(token, JWT_SECRET);
+        const decoded = jwt.verify(token, JWT_SECRET);
         isAuthenticated = true;
+        if (decoded?.id) {
+          const [uRows] = await pool.query('SELECT skill_level FROM users WHERE id = ? LIMIT 1', [decoded.id]);
+          if (uRows.length > 0 && uRows[0].skill_level) {
+            userContext.skillLevel = uRows[0].skill_level;
+          }
+        }
       } catch {
         isAuthenticated = false;
       }
@@ -1744,6 +1797,7 @@ app.post('/api/chat', async (req, res) => {
       pageContext: String(page_context || '/').slice(0, 200),
       history: Array.isArray(history) ? history : [],
       isAuthenticated,
+      userContext,
       clientIp,
     });
 
