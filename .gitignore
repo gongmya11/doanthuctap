@@ -24,7 +24,15 @@ dist-ssr
 *.sw?
 .env 
 
-# Tài liệu nháp / file cá nhân không đẩy lên repo
+# Tài liệu nháp / file cá nhân / CSV / ảnh gốc không đẩy lên repo
 docs/
-thi_t_k_t_nh_n_ng_t_v_n_ch_n_v_t_t_h_ng_tr_n_chatbot.md
+*.rar
+*.csv
+*.md
+!README.md
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+
 
